@@ -1,4 +1,5 @@
-// js/ww-engine.js — Lõi Engine Ma Sói v4.0 (tách độc lập khỏi UI để chạy cả trên trình duyệt và Node VM)
+// js/ww-engine.js — Bộ máy điều phối ván Ma Sói v5.4 (nhịp ván, lời dẫn, mạng, khôi phục).
+// Luật chơi (ai chết, ai hóa Sói, ai thắng) nằm trong js/ww-rules.js — KHÔNG viết luật ở đây.
 (typeof window !== 'undefined' ? window : globalThis).WWEngine = (() => {
   'use strict';
 
@@ -6,6 +7,10 @@
 
   function gd() {
     return (_win && _win.GameData) || {};
+  }
+
+  function rules() {
+    return _win.WWRules;
   }
 
   function rolesMap() {
@@ -37,21 +42,34 @@
   const SNAPSHOT_KEY = 'hq_ww_host_snapshot';
   const LAST_GAME_KEY = 'hq_ww_last_game';
   const SETTINGS_KEY = 'hq_ww_settings';
+  const SNAPSHOT_VERSION = 5;
   const LOG_CAP = 500;
   const RESUME_PREFIX = 'Bot Quản Trò đã kết nối lại. ';
   const JOIN_THROTTLE_MS = 1500;
+  const BEACON_GRACE_MS = 1200;
+  const SEAT_HANDOVER_MS = 40000; // máy cũ vắng mặt chừng này thì người cùng tên mới được nhận lại chỗ
 
   // Mốc thời gian cho các bước chờ
   const DAY_MS = 120000;
   const WOLF_LOCK_MS = 3000;
+  const WOLF_LOCK_CURSE_MS = 5000; // bầy có Sói Đầu Đàn còn quyền Nguyền: chờ lâu hơn để kịp bấm
   const WOLF_NUDGE_MS = 40000;
   const WOLF_MAJORITY_MS = 75000;
   const SEER_SAFETY_MS = 12000;
   const DETECTIVE_SAFETY_MS = 12000;
   const REMIND_AT_MS = [35000, 90000];
+  const STEP_GIVEUP_MS = 150000; // nhắc 2 lần vẫn im (hết pin, rớt mạng): coi như bỏ lượt, không để cả làng nhắm mắt chờ mãi
+  const VOTE_OFFLINE_MS = 45000; // mọi người có mặt đã bỏ phiếu, người mất kết nối được chờ thêm chừng này
+  const STEP_OFFLINE_MS = 50000; // máy của người đó đang mất kết nối thì chờ ngắn hơn
+  const SHERIFF_WAIT_MS = 90000;
   const VOTE_LOCK_MS = 8000;
   const DAY_WARN_MS = 30000;
   const DAY_RESUME_GRACE_MS = 20000;
+  // Cả làng xem thẻ bài: chờ tối đa bao lâu sau khi Bot nói xong rồi tự đi tiếp
+  // Chỉ lượt xem thẻ buổi sáng mới tự đi tiếp. Hai lượt kia xem xong là phải nhắm mắt nên chờ Quản Trò bấm.
+  const DAWN_CARD_WAIT_MS = 35000;
+  const CARD_REMIND_MS = { role: 60000, lovers: 35000, dawn: 22000 };
+  const REVEAL_HOLD_MS = 3800; // giữ tên người chết trên màn hình cho cả bàn kịp đọc
 
   const DEFAULT_SETTINGS = {
     voteTimeLimit: 0,
@@ -61,6 +79,7 @@
     sheriffEnabled: false,
     lastWordsEnabled: false,
     lastWordsSeconds: 25,
+    revealOnDeath: false,
     storyTheme: 'classic',
     dynamicEvents: false,
     campaignMode: false
@@ -80,7 +99,6 @@
     cupid: [5500, 10000],
     guard: [5000, 10500],
     werewolf: [8000, 15000],
-    alpha_wolf: [4500, 8500],
     seer: [5500, 11000],
     detective: [6000, 11500],
     witch: [7000, 13500],
@@ -89,27 +107,26 @@
   };
 
   const NIGHT_STEP_META = {
-    cupid: { key: 'cupid', name: 'Thần Tình Yêu', icon: '💘', label: '💘 Thần Tình Yêu ghép đôi 2 người (Đêm 1)' },
-    guard: { key: 'guard', name: 'Bảo Vệ', icon: '🛡️', label: '🛡️ Bảo Vệ thức dậy bảo vệ 1 người' },
-    werewolf: { key: 'werewolf', name: 'Ma Sói', icon: '🐺', label: '🐺 Ma Sói thức dậy chọn con mồi' },
-    alpha_wolf: { key: 'alpha_wolf', name: 'Sói Đầu Đàn', icon: '🩸', label: '🩸 Sói Đầu Đàn quyết định Nguyền hóa nạn nhân' },
-    seer: { key: 'seer', name: 'Tiên Tri', icon: '🔮', label: '🔮 Tiên Tri thức dậy soi thân phận' },
-    detective: { key: 'detective', name: 'Thám Tử', icon: '🕵️‍♂️', label: '🕵️‍♂️ Thám Tử thức dậy đối chiếu 2 người chơi' },
-    witch: { key: 'witch', name: 'Phù Thủy', icon: '🧪', label: '🧪 Phù Thủy thức dậy dùng bình thuốc' },
-    spellcaster: { key: 'spellcaster', name: 'Pháp Sư Câm', icon: '🤐', label: '🤐 Pháp Sư Câm chọn 1 người khóa miệng ngày mai' },
-    serial_killer: { key: 'serial_killer', name: 'Sát Nhân Độc Hành', icon: '🗡️', label: '🗡️ Sát Nhân thức dậy chọn mục tiêu ám sát' }
+    cupid: { key: 'cupid', name: 'Thần Tình Yêu', icon: '💘', label: '💘 Thần Tình Yêu ghép đôi 2 người' },
+    card_check: { key: 'card_check', name: 'Cả làng', icon: '👁️', label: '👁️ CẢ LÀNG mở mắt xem thẻ bài của mình' },
+    guard: { key: 'guard', name: 'Bảo Vệ', icon: '🛡️', label: '🛡️ Bảo Vệ che chở 1 người' },
+    werewolf: { key: 'werewolf', name: 'Bầy Sói', icon: '🐺', label: '🐺 Bầy Sói chọn con mồi' },
+    serial_killer: { key: 'serial_killer', name: 'Sát Nhân', icon: '🗡️', label: '🗡️ Sát Nhân chọn mục tiêu' },
+    witch: { key: 'witch', name: 'Phù Thủy', icon: '🧪', label: '🧪 Phù Thủy dùng bình thuốc' },
+    seer: { key: 'seer', name: 'Tiên Tri', icon: '🔮', label: '🔮 Tiên Tri soi 1 người' },
+    detective: { key: 'detective', name: 'Thám Tử', icon: '🕵️‍♂️', label: '🕵️‍♂️ Thám Tử đối chiếu 2 người' },
+    spellcaster: { key: 'spellcaster', name: 'Pháp Sư Câm', icon: '🤐', label: '🤐 Pháp Sư Câm khóa miệng 1 người' }
   };
 
   const STEP_CALL_NAME = {
     cupid: 'Thần Tình Yêu',
     guard: 'Bảo Vệ',
-    werewolf: 'Ma Sói',
-    alpha_wolf: 'Sói Đầu Đàn',
+    werewolf: 'Bầy Sói',
     seer: 'Tiên Tri',
     detective: 'Thám Tử',
     witch: 'Phù Thủy',
     spellcaster: 'Pháp Sư Câm',
-    serial_killer: 'Sát Nhân Độc Hành',
+    serial_killer: 'Sát Nhân',
     hunter: 'Thợ Săn',
     avenger: 'Kẻ Báo Thù'
   };
@@ -117,17 +134,24 @@
   const WIN_TITLE = {
     villager: '🏆 PHE DÂN LÀNG CHIẾN THẮNG!',
     werewolf: '🐺 PHE MA SÓI CHIẾN THẮNG!',
-    jester: '🃏 PHE THỨ 3 — THẰNG NGỐ (KẺ CHÁN ĐỜI) CHIẾN THẮNG!',
-    serial_killer: '🗡️ PHE THỨ 3 — SÁT NHÂN ĐỘC HÀNH CHIẾN THẮNG!',
-    lovers: '💘 PHE THỨ 3 — CẶP ĐÔI TÌNH NHÂN CHIẾN THẮNG!'
+    jester: '🃏 THẰNG NGỐ CHIẾN THẮNG!',
+    serial_killer: '🗡️ SÁT NHÂN CHIẾN THẮNG!',
+    draw: '🤝 VÁN HÒA — KHÔNG AI THẮNG!',
+    lovers: '💘 CẶP ĐÔI CHIẾN THẮNG!' // chỉ còn dùng khi xem lại ván cũ trước v5.0
   };
 
   const WIN_SUB = {
-    villager: 'Toàn bộ Ma Sói và Sát Nhân đã bị tiêu diệt.',
-    werewolf: 'Ma Sói đã chiếm quyền kiểm soát ngôi làng.',
+    villager: 'Không còn Ma Sói và Sát Nhân nào sống sót.',
+    werewolf: 'Số Sói đã bằng hoặc nhiều hơn số người còn lại.',
     jester: 'Cả làng đã bị lừa treo cổ Thằng Ngố.',
-    serial_killer: 'Sát Nhân Độc Hành là kẻ sống sót cuối cùng.',
-    lovers: 'Cặp đôi khác phe sống sót đến cuối cùng.'
+    serial_killer: 'Chỉ còn Sát Nhân với nhiều nhất một người nữa.',
+    draw: 'Không còn một ai sống sót.'
+  };
+
+  const CONVERT_NOTE = {
+    love: 'yêu phải Ma Sói',
+    alpha: 'bị Sói Đầu Đàn nguyền',
+    cursed: 'là Bán Sói bị Sói cắn'
   };
 
   const CAUSE_NOTE = {
@@ -156,6 +180,10 @@
     syncHostCountdown: null
   };
 
+  function emptyWolfSync() {
+    return { wolfVotes: {}, wolfCount: 1, lock: null, curse: false, canCurse: false };
+  }
+
   function setRenderHooks(newHooks) {
     if (!newHooks || typeof newHooks !== 'object') return;
     Object.keys(newHooks).forEach((k) => {
@@ -171,22 +199,33 @@
   let myAvatarId = '';
   let state = null;
   let clientView = 'lobby';
+  const offlineSince = new Map(); // (laptop) người chơi -> vắng mặt từ lúc nào
+  const avatarBook = new Map(); // (điện thoại) mã ảnh -> ảnh tự chụp
+  const avatarSentAt = new Map(); // (laptop) mã ảnh -> lần gửi gần nhất
+  let avatarTimer = null;
   let clientSecret = null; // { roleId, teammates: [], loverInfo: null, converted, startRoleId }
   let witchInfo = null;
-  let alphaInfo = null;
   let seerResult = null;
   let detectiveResult = null;
-  let wolfSync = { wolfVotes: {}, wolfCount: 1, lock: null };
+  let wolfSync = emptyWolfSync();
+  let peekedCheckId = null; // lần "cả làng xem thẻ" gần nhất mà máy này đã giữ thẻ đủ lâu
   let wolfLockEndLocal = 0;
   let cardRevealed = false;
   let cardHasNews = false;
-  let newsNotifiedSig = '';
   let peekTimer = null;
   let clientVoteLockEnd = 0;
   let clientDayDeadlineEnd = 0;
   let clientLastWordsEnd = 0;
   let lastReceivedSeq = -1;
   let lastJoinSentAt = 0;
+  let secretRetryTimer = null;
+  let latestBeacon = null;
+  let kickedOut = false; // (điện thoại) Quản Trò vừa mời mình ra khỏi phòng
+  let askedToJoin = false; // (điện thoại) chính người chơi bấm xin vào, khác với máy tự nối lại mạng
+  let retryPhase = null;
+  let resyncTimer = null;
+  let joinRetryTimer = null;
+  let joinRetries = 0;
 
   // Host-only timers & guards
   let speechGuardTimer = null;
@@ -197,6 +236,7 @@
   let demoCounter = 1;
   let voteAllAnnounced = false;
   let skipStepFloorOnce = false;
+  let absentWaited = false; // đã chờ đủ người mất kết nối trong lần chốt phiếu này
 
   // Bảng quản lý timer có endsAt/remainingMs/fn để hỗ trợ Pause/Resume [B3]
   const activeTimers = {}; // name -> { id, endsAt, remainingMs, fn, paused }
@@ -214,6 +254,7 @@
       sheriffEnabled: Boolean(s.sheriffEnabled),
       lastWordsEnabled: Boolean(s.lastWordsEnabled),
       lastWordsSeconds: Number.isFinite(lwSec) && lwSec >= 10 && lwSec <= 120 ? Math.round(lwSec) : DEFAULT_SETTINGS.lastWordsSeconds,
+      revealOnDeath: Boolean(s.revealOnDeath),
       storyTheme: STORY_THEMES.includes(s.storyTheme) ? s.storyTheme : DEFAULT_SETTINGS.storyTheme,
       dynamicEvents: Boolean(s.dynamicEvents),
       campaignMode: Boolean(s.campaignMode)
@@ -292,14 +333,11 @@
   }
 
   function isWolfRole(roleId) {
-    return roleId === 'werewolf' || roleId === 'alpha_wolf';
+    return rules().isWolfRole(roleId);
   }
 
   function getPlayerSide(roleId) {
-    if (isWolfRole(roleId)) return 'werewolf';
-    if (roleId === 'serial_killer') return 'serial_killer';
-    if (roleId === 'jester') return 'jester';
-    return 'villager';
+    return rules().sideOf(roleId);
   }
 
   function roleNameOf(p) {
@@ -408,6 +446,29 @@
     }
   }
 
+  function deadlineHolders() {
+    return [state.dayDeadline, state.voteLock, state.lastWords, state.nightActions && state.nightActions.wolfLock].filter(
+      (h) => h && h.endsAt
+    );
+  }
+
+  // Dời mọi mốc thời gian đã lưu đi một đoạn, dùng khi hết tạm dừng hoặc laptop vừa tải lại trang.
+  // Không dời thì người đang tới lượt sẽ bị tính cả thời gian ván đứng yên và mất lượt oan.
+  function shiftClocks(ms) {
+    const delta = Math.max(0, Number(ms) || 0);
+    deadlineHolders().forEach((h) => {
+      h.endsAt += delta;
+      delete h.pausedRemainingMs;
+    });
+    if (state.stepWatch && state.stepWatch.startedAt) state.stepWatch.startedAt += delta;
+    const na = state.nightActions;
+    if (na) {
+      ['wolfStartedAt', 'wolfFirstPickAt', 'seerResultAt', 'detectiveResultAt'].forEach((k) => {
+        if (na[k]) na[k] += delta;
+      });
+    }
+  }
+
   function pauseGame() {
     if (!isHost || !state || state.phase === 'LOBBY' || state.phase === 'GAME_OVER' || state.isPaused) {
       return false;
@@ -434,27 +495,13 @@
       speechGuardTimer = null;
     }
 
-    if (state.dayDeadline && state.dayDeadline.endsAt) {
-      state.dayDeadline.pausedRemainingMs = Math.max(0, state.dayDeadline.endsAt - now);
-      maxRemaining = Math.max(maxRemaining, state.dayDeadline.pausedRemainingMs);
-    }
-    if (state.voteLock && state.voteLock.endsAt) {
-      state.voteLock.pausedRemainingMs = Math.max(0, state.voteLock.endsAt - now);
-      maxRemaining = Math.max(maxRemaining, state.voteLock.pausedRemainingMs);
-    }
-    if (state.nightActions && state.nightActions.wolfLock && state.nightActions.wolfLock.endsAt) {
-      state.nightActions.wolfLock.pausedRemainingMs = Math.max(0, state.nightActions.wolfLock.endsAt - now);
-      maxRemaining = Math.max(maxRemaining, state.nightActions.wolfLock.pausedRemainingMs);
-    }
-    if (state.lastWords && state.lastWords.endsAt) {
-      state.lastWords.pausedRemainingMs = Math.max(0, state.lastWords.endsAt - now);
-      maxRemaining = Math.max(maxRemaining, state.lastWords.pausedRemainingMs);
-    }
-    if (state.stepWatch && state.stepWatch.deadline) {
-      state.stepWatch.pausedRemainingMs = Math.max(0, state.stepWatch.deadline - now);
-      maxRemaining = Math.max(maxRemaining, state.stepWatch.pausedRemainingMs);
-    }
+    // Màn hình đọc pausedRemainingMs để hiện đồng hồ đứng yên
+    deadlineHolders().forEach((h) => {
+      h.pausedRemainingMs = Math.max(0, h.endsAt - now);
+      maxRemaining = Math.max(maxRemaining, h.pausedRemainingMs);
+    });
 
+    state.pausedAt = now;
     state.isPaused = true;
     state.pausedRemainingMs = maxRemaining;
 
@@ -477,26 +524,8 @@
     state.isPaused = false;
     state.pausedRemainingMs = 0;
 
-    if (state.dayDeadline && typeof state.dayDeadline.pausedRemainingMs === 'number') {
-      state.dayDeadline.endsAt = now + state.dayDeadline.pausedRemainingMs;
-      delete state.dayDeadline.pausedRemainingMs;
-    }
-    if (state.voteLock && typeof state.voteLock.pausedRemainingMs === 'number') {
-      state.voteLock.endsAt = now + state.voteLock.pausedRemainingMs;
-      delete state.voteLock.pausedRemainingMs;
-    }
-    if (state.nightActions && state.nightActions.wolfLock && typeof state.nightActions.wolfLock.pausedRemainingMs === 'number') {
-      state.nightActions.wolfLock.endsAt = now + state.nightActions.wolfLock.pausedRemainingMs;
-      delete state.nightActions.wolfLock.pausedRemainingMs;
-    }
-    if (state.lastWords && typeof state.lastWords.pausedRemainingMs === 'number') {
-      state.lastWords.endsAt = now + state.lastWords.pausedRemainingMs;
-      delete state.lastWords.pausedRemainingMs;
-    }
-    if (state.stepWatch && typeof state.stepWatch.pausedRemainingMs === 'number') {
-      state.stepWatch.deadline = now + state.stepWatch.pausedRemainingMs;
-      delete state.stepWatch.pausedRemainingMs;
-    }
+    shiftClocks(now - (state.pausedAt || now));
+    state.pausedAt = null;
 
     if (pausedSpeechGuard) {
       const sg = pausedSpeechGuard;
@@ -515,6 +544,9 @@
     toRearm.forEach(([name, rem, fn]) => {
       armTimer(name, rem, fn);
     });
+    // Hai đồng hồ này tự đối chiếu mốc hết giờ nên phải đặt lại theo mốc mới
+    armDayDeadline();
+    armVoteLockTimer();
 
     try {
       _win.AudioEngine?.resumeAll?.();
@@ -533,17 +565,6 @@
   }
 
   // ==================== STORY NARRATION [C1, C2, C3] ====================
-  const NARRATION_KEY_ALIAS = {
-    dawn_peaceful: 'morning_peaceful',
-    dawn_death: 'morning_deaths',
-    dawn_double_death: 'morning_deaths',
-    dawn_lover_suicide: 'morning_deaths',
-    dawn_peaceful_streak: 'morning_peaceful',
-    dawn_final_three: 'morning_deaths',
-    dawn_night1_victim: 'morning_deaths',
-    dawn_silenced_addendum: 'night_silenced'
-  };
-
   function narrate(key, vars = {}, fallback = '') {
     try {
       const fn = gd().getNarration;
@@ -561,10 +582,7 @@
           campaignMode: storySettings.campaignMode,
           ...(vars || {})
         };
-        let txt = fn(key, ctx, storySettings);
-        if (!txt && NARRATION_KEY_ALIAS[key]) {
-          txt = fn(NARRATION_KEY_ALIAS[key], ctx, storySettings);
-        }
+        const txt = fn(key, ctx, storySettings);
         if (txt) return txt;
       }
     } catch (_) {}
@@ -583,13 +601,13 @@
       wolfNudged: false,
       seerResultAt: null,
       wolfTarget: null,
-      alphaConvert: false,
+      curse: false,
       seerTarget: null,
       seerInspected: false,
       detectiveTargets: [],
       detectiveChecked: false,
       detectiveResultAt: null,
-      witchSave: false,
+      witchSaveTarget: null,
       witchPoisonTarget: null,
       spellcasterTarget: null,
       serialKillerTarget: null
@@ -612,17 +630,25 @@
       stateSeq: 0,
       roomCode: roomId(),
       epoch: newEpoch(),
-      phase: 'LOBBY', // LOBBY | ROLE_REVEAL | NIGHT | HUNTER_REVENGE | SHERIFF_ELECTION | SHERIFF_TRANSFER | LAST_WORDS | DAY | GAME_OVER
+      phase: 'LOBBY', // LOBBY | ROLE_REVEAL | NIGHT | CARD_CHECK | HUNTER_REVENGE | SHERIFF_ELECTION | SHERIFF_TRANSFER | LAST_WORDS | DAY | GAME_OVER
       round: 0,
       nightNumber: 0,
       nightStep: null,
       players: [],
       rolesConfig: getRecommendedRoles(5),
       lastGuardedId: null,
-      seerHistory: [],
+      seerLog: [], // [{ night, targetId, isWolf }] — chỉ gửi riêng cho Tiên Tri
+      detectiveLog: [], // [{ night, aId, bId, same }] — chỉ gửi riêng cho Thám Tử
+      cardCheck: null, // { id, kind: 'role' | 'lovers' | 'dawn', spoken }
+      kickedIds: [], // người Quản Trò đã mời ra, chỉ vào lại khi chính họ bấm xin vào
+      cardAcks: {}, // { playerId: true } ai đã xem thẻ xong
+      cardSeq: 0,
+      secretSeq: 0, // tăng mỗi lần gửi lại tin riêng cho cả làng, để máy nào lỡ gói tin thì tự biết
+      privateNews: {}, // { playerId: { tone, title, lines } } tin riêng hiện trong thẻ bài
+      unrevealed: [], // người vừa chết nhưng Bot chưa đọc tên
+      revoteCandidates: null,
       lovers: [],
       alphaWolfConvertUsed: false,
-      alphaWolfState: { curseUsed: false },
       witchPotions: { save: true, poison: true },
       witchState: { saveUsed: false, poisonUsed: false },
       elderLivesMap: {},
@@ -637,6 +663,7 @@
       pendingSheriffNext: null,
       lastWords: null,
       dayVotes: {},
+      lastDayVotes: {}, // phiếu của ngày gần nhất, Bảng Phong Thần dùng để thưởng ai bỏ phiếu trúng
       gameNo: 0,
       voteLock: null,
       voteLockPaused: false,
@@ -647,7 +674,6 @@
       queuedHunterShot: null,
       pendingHunterId: null,
       pendingRevengeRole: null,
-      avengerPending: null,
       pendingHunterNext: null,
       hunterQueue: [],
       isPaused: false,
@@ -677,14 +703,70 @@
         poisonUsed: !state.witchPotions.poison
       };
     }
-    state.alphaWolfState = { curseUsed: Boolean(state.alphaWolfConvertUsed) };
+  }
+
+  // Ảnh tự chụp nặng 5–15 KB mỗi người. Nhét vào mọi gói trạng thái thì ván 12 người tốn hàng chục MB,
+  // nên trạng thái chỉ mang mã ảnh; điện thoại nào chưa có thì xin, laptop phát một lần cho cả phòng.
+  function avatarRef(p) {
+    const a = String((p && p.avatarId) || 'boy_smile');
+    if (a.length <= 200) return a;
+    let h = 0;
+    for (let i = 0; i < a.length; i++) h = (Math.imul(h, 31) + a.charCodeAt(i)) | 0;
+    return `ref:${p.id}:${(h >>> 0).toString(36)}`;
+  }
+
+  function isAvatarRef(a) {
+    return typeof a === 'string' && a.startsWith('ref:');
+  }
+
+  // Điện thoại: thay mã ảnh bằng ảnh thật nếu đã có, chưa có thì tạm dùng hình mặc định
+  function fillAvatars(list) {
+    let missing = false;
+    (list || []).forEach((p) => {
+      if (!p) return;
+      const ref = isAvatarRef(p.avatarId) ? p.avatarId : p.avatarRef;
+      if (!ref) return;
+      p.avatarRef = ref;
+      p.avatarId = avatarBook.get(ref) || 'boy_smile';
+      if (!avatarBook.has(ref)) missing = true;
+    });
+    return missing;
+  }
+
+  function refreshAvatars() {
+    if (isHost || !state) return;
+    const missing = [
+      fillAvatars(state.players),
+      fillAvatars(clientSecret && clientSecret.teammates),
+      fillAvatars(clientSecret && clientSecret.loverInfo ? [clientSecret.loverInfo] : [])
+    ].some(Boolean);
+    if (!missing || avatarTimer) return;
+    avatarTimer = setTimeout(() => {
+      avatarTimer = null;
+      if (!state || !session) return;
+      const refs = [...new Set((state.players || []).map((p) => p.avatarRef).filter((r) => r && !avatarBook.has(r)))];
+      if (!refs.length) return;
+      session.send('WW_AVATAR_GET', { refs });
+      refreshAvatars();
+    }, 600 + Math.random() * 900);
+  }
+
+  function sendAvatars(refs) {
+    (Array.isArray(refs) ? refs.slice(0, 20) : []).forEach((ref) => {
+      const owner = state.players.find((p) => isAvatarRef(ref) && avatarRef(p) === ref);
+      if (!owner || Date.now() - (avatarSentAt.get(ref) || 0) < 2500) return;
+      avatarSentAt.set(ref, Date.now());
+      session.send('WW_AVATARS', { ref, data: owner.avatarId });
+    });
   }
 
   function getPublicState(s) {
     const revealAll = s.phase === 'GAME_OVER';
     const paused = Boolean(s.isPaused);
+    const hidden = new Set(revealAll ? [] : s.unrevealed || []);
     const deaths = {};
     Object.entries(s.deaths || {}).forEach(([id, d]) => {
+      if (hidden.has(id)) return;
       deaths[id] = revealAll ? { round: d.round, phase: d.phase, cause: d.cause } : { round: d.round, phase: d.phase };
     });
 
@@ -706,9 +788,13 @@
       nightNumber: s.nightNumber,
       nightStep: s.nightStep,
       rolesConfig: s.rolesConfig,
-      lastGuardedId: s.lastGuardedId,
-      seerHistory: s.seerHistory || [],
+      cardCheck: s.cardCheck ? { id: s.cardCheck.id, kind: s.cardCheck.kind } : null,
+      cardAcks: s.cardCheck ? Object.keys(s.cardAcks || {}) : [],
+      secretSeq: s.secretSeq || 0,
+      voteOpen: s.phase === 'DAY' && Boolean(s.flow && s.flow.key === 'day'),
+      revoteCandidates: Array.isArray(s.revoteCandidates) ? s.revoteCandidates : null,
       dayVotes: s.dayVotes,
+      lastDayVotes: revealAll ? s.lastDayVotes || {} : {},
       gameNo: s.gameNo || 0,
       revoteUsed: Boolean(s.revoteUsed),
       sheriffId: s.sheriffId || null,
@@ -738,9 +824,8 @@
               targetId: s.voteLock.targetId || null
             }
           : null,
-      pendingHunterId: s.pendingHunterId,
-      pendingRevengeRole: s.pendingRevengeRole || null,
-      avengerPending: s.avengerPending || null,
+      pendingHunterId: s.phase === 'HUNTER_REVENGE' ? s.pendingHunterId : null,
+      pendingRevengeRole: s.phase === 'HUNTER_REVENGE' ? s.pendingRevengeRole || null : null,
       botText: s.botText,
       lastDawnSummary: s.lastDawnSummary,
       winner: s.winner,
@@ -751,16 +836,17 @@
       players: (s.players || []).map((p) => ({
         id: p.id,
         name: p.name,
-        avatarId: p.avatarId || 'boy_smile',
+        avatarId: avatarRef(p),
         ready: p.ready,
-        alive: p.alive,
+        alive: p.alive || hidden.has(p.id),
         isDemo: p.isDemo,
         sheriff: Boolean(s.sheriffId && p.id === s.sheriffId),
         silenced: Boolean(s.silencedId && p.id === s.silencedId),
         shielded: revealAll ? Boolean(p.shielded) : false,
         online: p.isDemo ? true : Boolean(session && session.isClientOnline && session.isClientOnline(p.id)),
-        roleId: revealAll ? p.roleId : null,
-        startRoleId: revealAll ? p.startRoleId || p.roleId : null
+        roleId: revealAll || (st.revealOnDeath && !p.alive && !hidden.has(p.id)) ? p.roleId : null,
+        startRoleId: revealAll ? p.startRoleId || p.roleId : null,
+        convertedReason: revealAll ? p.convertedReason || '' : ''
       }))
     };
   }
@@ -773,7 +859,7 @@
         localStorage.setItem(
           storeKey(SNAPSHOT_KEY),
           JSON.stringify({
-            v: 1,
+            v: SNAPSHOT_VERSION,
             savedAt: Date.now(),
             state,
             autoRolesMode,
@@ -792,6 +878,8 @@
     try {
       const snap = JSON.parse(raw);
       if (snap && snap.state && Array.isArray(snap.state.players) && typeof snap.state.phase === 'string') {
+        // Ván dở của bản cũ chạy theo luật khác, không dẫn tiếp được
+        if (snap.v !== SNAPSHOT_VERSION && snap.state.phase !== 'LOBBY') return null;
         return snap;
       }
     } catch (_) {}
@@ -828,7 +916,8 @@
               avatarId: p.avatarId,
               alive: p.alive,
               roleId: p.roleId,
-              startRoleId: p.startRoleId || p.roleId
+              startRoleId: p.startRoleId || p.roleId,
+              convertedReason: p.convertedReason || ''
             })),
             lovers: state.lovers || [],
             deaths: state.deaths || {},
@@ -853,90 +942,118 @@
     state.round = state.nightNumber || 0;
     state.stateSeq += 1;
     persistHost();
+    // Thứ tự quan trọng: báo số hiệu mới trước khi gửi trạng thái thì mọi điện thoại đều tưởng mình bị tụt
+    // lại và cùng xin vào lại phòng, một lần bấm nút thành hàng chục gói tin lớn.
+    session.send('WW_STATE', getPublicState(state));
     if (typeof session.setBeaconInfo === 'function') {
       session.setBeaconInfo({ phase: state.phase, stateSeq: state.stateSeq, epoch: state.epoch });
     }
-    session.send('WW_STATE', getPublicState(state));
   }
 
   // ==================== SECRETS & PROMPT DATA ====================
   function sendSecretToPlayer(player, extra) {
     if (!isHost || !session || !player || !player.roleId || player.isDemo) return;
-    const roles = rolesMap();
     const teammates = isWolfRole(player.roleId)
       ? state.players
           .filter((p) => isWolfRole(p.roleId) && p.id !== player.id)
-          .map((p) => ({ id: p.id, name: p.name, avatarId: p.avatarId, alive: p.alive }))
+          .map((p) => ({ id: p.id, name: p.name, avatarId: avatarRef(p), alive: p.alive }))
       : [];
+    // Người yêu chỉ biết TÊN nhau, không biết vai. Yêu Sói thì đã hóa Sói nên thấy nhau trong bầy.
     let loverInfo = null;
-    if (Array.isArray(state.lovers) && state.lovers.length === 2 && state.lovers.includes(player.id)) {
-      const partnerId = state.lovers.find((id) => id !== player.id);
-      const partner = byId(partnerId);
-      if (partner) {
-        loverInfo = {
-          id: partner.id,
-          name: partner.name,
-          avatarId: partner.avatarId,
-          alive: partner.alive,
-          roleName: (roles[partner.roleId] && roles[partner.roleId].name) || '?',
-          roleIcon: (roles[partner.roleId] && roles[partner.roleId].icon) || '',
-          sameSide: getPlayerSide(partner.roleId) === getPlayerSide(player.roleId)
-        };
-      }
+    const partner = byId(rules().partnerOf(state.lovers, player.id));
+    if (partner) {
+      loverInfo = {
+        id: partner.id,
+        name: partner.name,
+        avatarId: avatarRef(partner),
+        alive: partner.alive || (state.unrevealed || []).includes(partner.id),
+        bothWolves: isWolfRole(partner.roleId) && isWolfRole(player.roleId)
+      };
     }
     session.send(
       'WW_SECRET',
       {
         roleId: player.roleId,
         startRoleId: player.startRoleId || player.roleId,
-        converted: Boolean(player.startRoleId && player.startRoleId !== player.roleId),
-        convertedReason:
-          player.convertedReason || (player.startRoleId === 'cursed_villager' ? 'cursed' : player.startRoleId && player.startRoleId !== player.roleId ? 'alpha' : ''),
+        converted: Boolean(player.convertedReason),
+        convertedReason: player.convertedReason || '',
         teammates,
         loverInfo,
+        seq: state.secretSeq || 0,
+        notes: privateNotesOf(player),
+        news: (state.privateNews || {})[player.id] || null,
         ...(extra || {})
       },
       player.id
     );
   }
 
-  function sendAlphaInfoTo(alphaPlayer, infoOverride) {
-    if (!session || !alphaPlayer || alphaPlayer.isDemo) return;
-    if (infoOverride) {
-      session.send('WW_ALPHA_INFO', infoOverride, alphaPlayer.id);
-      return;
+  function sendAllSecrets() {
+    if (!isHost || !state) return;
+    state.secretSeq = (state.secretSeq || 0) + 1;
+    state.players.forEach((p) => sendSecretToPlayer(p));
+  }
+
+  // Sổ tay riêng của từng vai: xem lại được bất cứ lúc nào khi giữ thẻ bài
+  function privateNotesOf(player) {
+    const nameOf = (id) => (byId(id) || {}).name || '?';
+    switch (player.roleId) {
+      case 'seer':
+        return { seer: (state.seerLog || []).map((e) => ({ ...e, name: nameOf(e.targetId) })) };
+      case 'detective':
+        return {
+          detective: (state.detectiveLog || []).map((e) => ({ ...e, a: nameOf(e.aId), b: nameOf(e.bId) }))
+        };
+      case 'guard':
+        return { lastTargetId: state.lastGuardedId || null };
+      case 'spellcaster':
+        return { lastTargetId: state.lastSilencedId || null };
+      case 'witch':
+        return { potions: { save: Boolean(state.witchPotions.save), poison: Boolean(state.witchPotions.poison) } };
+      case 'elder':
+        return { armor: (Number(state.elderLivesMap[player.id]) || 0) > 1 };
+      case 'alpha_wolf':
+        return { curseLeft: !state.alphaWolfConvertUsed };
+      default:
+        return {};
     }
-    const victimId = state.nightActions.wolfTarget;
-    const victim = victimId ? byId(victimId) : null;
-    const canConvert = Boolean(!state.alphaWolfConvertUsed && victim);
-    session.send(
-      'WW_ALPHA_INFO',
-      {
-        canConvert,
-        alreadyUsed: Boolean(state.alphaWolfConvertUsed),
-        targetId: canConvert && victim ? victim.id : null,
-        targetName: canConvert && victim ? victim.name : '',
-        victimId: canConvert && victim ? victim.id : null,
-        victimName: canConvert && victim ? victim.name : ''
-      },
-      alphaPlayer.id
-    );
+  }
+
+  // Dữ kiện của đêm nay, đưa nguyên cho bộ luật
+  function nightRuleContext() {
+    const na = state.nightActions;
+    return {
+      players: state.players,
+      lovers: state.lovers,
+      elderLives: state.elderLivesMap,
+      curseAvailable: !state.alphaWolfConvertUsed,
+      actions: {
+        guardTarget: na.guardTarget,
+        wolfTarget: na.wolfTarget,
+        curse: na.curse,
+        killerTarget: na.serialKillerTarget,
+        witchSaveTarget: na.witchSaveTarget,
+        witchPoisonTarget: na.witchPoisonTarget
+      }
+    };
+  }
+
+  // Mạng không bảo đảm thứ tự gói tin: tin của lượt nào phải ghi rõ lượt đó
+  function stepTag() {
+    return { tag: `${state.gameNo || 0}:${state.nightNumber}:${state.nightStep}` };
   }
 
   function sendWitchInfoTo(witchPlayer) {
     if (!session || !witchPlayer || witchPlayer.isDemo) return;
-    // Nếu Sói Đầu Đàn đã nguyền nạn nhân đêm nay, nạn nhân biến thành Sói chứ không chết -> Phù Thủy không cần cứu
-    const victimId =
-      state.witchPotions.save && !state.nightActions.alphaConvert ? state.nightActions.wolfTarget : null;
-    const victim = victimId ? byId(victimId) : null;
+    // Chỉ báo người THẬT SỰ sắp chết: đã được che, còn giáp hoặc đang hóa Sói thì không tính.
+    const victims = state.witchPotions.save
+      ? rules()
+          .previewAttacks(nightRuleContext())
+          .dying.map((d) => ({ id: d.id, name: (byId(d.id) || {}).name || '?' }))
+      : [];
     session.send(
       'WW_WITCH_INFO',
-      {
-        victimId: victim ? victim.id : null,
-        victimName: victim ? victim.name : null,
-        canSave: state.witchPotions.save,
-        canPoison: state.witchPotions.poison
-      },
+      { ...stepTag(), victims, canSave: state.witchPotions.save, canPoison: state.witchPotions.poison },
       witchPlayer.id
     );
   }
@@ -948,7 +1065,7 @@
     if (!target) return;
     session.send(
       'WW_SEER_RESULT',
-      { targetId: target.id, targetName: target.name, isWolf: isWolfRole(target.roleId) },
+      { ...stepTag(), targetId: target.id, targetName: target.name, isWolf: isWolfRole(target.roleId) },
       seerPlayer.id
     );
   }
@@ -957,7 +1074,7 @@
     if (!session || !detectivePlayer || detectivePlayer.isDemo) return;
     const na = state.nightActions;
     if (!na.detectiveChecked || !state.detectiveCheck) return;
-    session.send('WW_DETECTIVE_RESULT', state.detectiveCheck, detectivePlayer.id);
+    session.send('WW_DETECTIVE_RESULT', { ...stepTag(), ...state.detectiveCheck }, detectivePlayer.id);
   }
 
   function aliveWolves() {
@@ -985,8 +1102,11 @@
     session.send(
       'WW_WOLF_SYNC',
       {
+        ...stepTag(),
         wolfVotes: votes,
         wolfCount: Math.max(1, wolves.length),
+        curse: Boolean(na.curse),
+        canCurse: wolfPlayer.roleId === 'alpha_wolf' && !state.alphaWolfConvertUsed,
         lock: na.wolfLock ? { targetId: na.wolfLock.targetId, remainingMs: lockRem } : null
       },
       wolfPlayer.id
@@ -1005,7 +1125,6 @@
     if (state.phase !== 'NIGHT' || stepResolved) return;
     const step = state.nightStep;
     if (step === 'witch' && player.roleId === 'witch') sendWitchInfoTo(player);
-    else if (step === 'alpha_wolf' && player.roleId === 'alpha_wolf') sendAlphaInfoTo(player);
     else if (step === 'seer' && player.roleId === 'seer') sendSeerResultTo(player);
     else if (step === 'detective' && player.roleId === 'detective') sendDetectiveResultTo(player);
     else if (step === 'werewolf' && isWolfRole(player.roleId)) sendWolfSync(player);
@@ -1026,6 +1145,7 @@
     if (state.phase === 'NIGHT') return 'night';
     if (
       state.phase === 'DAY' ||
+      state.phase === 'CARD_CHECK' ||
       state.phase === 'HUNTER_REVENGE' ||
       state.phase === 'SHERIFF_ELECTION' ||
       state.phase === 'SHERIFF_TRANSFER' ||
@@ -1104,20 +1224,27 @@
     let finished = false;
     const finish = () => {
       if (finished) return;
+      if (state && state.isPaused) {
+        // Tắt giọng đọc, hoặc tệp giọng đang tải dở: âm thanh không tự dừng được nên phải chặn ở đây
+        clearSpeechGuard();
+        pausedSpeechGuard = { remainingMs: 50, fn: finish };
+        return;
+      }
       finished = true;
       clearSpeechGuard();
       if (!state || !isHost) return;
       if (typeof onDone === 'function') onDone();
     };
 
-    state.botText = text;
+    // display: chữ hiện lên màn hình trong lúc đọc (giấu tên người chết tới khi đọc xong)
+    state.botText = speechOpts.display || text;
     state.botPromptKey = speechOpts.promptKey || null;
     state.botFollowUpKeys = Array.isArray(speechOpts.followUpKeys) ? speechOpts.followUpKeys : [];
     state.botDramaticReveal = Boolean(speechOpts.dramaticReveal);
     hooks.renderHost?.();
     syncStateToClients();
 
-    const holdMs = Math.min(32000, Math.max(6000, String(text || '').length * 105));
+    const holdMs = Math.min(38000, Math.max(8000, String(text || '').length * 125));
     if (state.isPaused) {
       pausedSpeechGuard = { remainingMs: holdMs, fn: finish };
     } else {
@@ -1139,6 +1266,38 @@
     } catch (_) {
       setTimeout(finish, 30);
     }
+  }
+
+  // Đọc trước, hé lộ sau: Bot đọc xong tên mới hiện, cả bàn biết cùng một lúc.
+  // data = { teaser, text, summary, logs, promptKey, followUpKeys }
+  function speakWithReveal(data, onDone) {
+    if (data.revealed) {
+      // Laptop tải lại trang sau khi tên đã hiện: không đọc và không ghi nhật ký lần hai
+      state.botText = data.text;
+      syncStateToClients();
+      hooks.renderHost?.();
+      armTimer('reveal', REVEAL_HOLD_MS, onDone);
+      return;
+    }
+    setBotSpeech(
+      data.text,
+      () => {
+        state.unrevealed = [];
+        state.botText = data.text;
+        data.revealed = true; // data nằm trong state.flow nên được lưu cùng ván
+        if (data.summary) state.lastDawnSummary = data.summary;
+        (data.logs || []).forEach((l) => addLog(l.text, { icon: l.icon, phase: 'day' }));
+        try {
+          _win.SceneFX?.flash?.('rgba(244, 63, 94, 0.2)');
+          _win.AudioEngine?.playDeath?.();
+        } catch (_) {}
+        sendAllSecrets();
+        syncStateToClients();
+        hooks.renderHost?.();
+        armTimer('reveal', REVEAL_HOLD_MS, onDone);
+      },
+      { display: data.teaser, promptKey: data.promptKey, followUpKeys: data.followUpKeys }
+    );
   }
 
   function requestReplayBot() {
@@ -1167,6 +1326,8 @@
       state.nightVictims = { ...createNightVictims(), ...(state.nightVictims || {}) };
       state.settings = normalizeSettings(state.settings || loadSettings());
       state.roomCode = roomId();
+      shiftClocks(Date.now() - ((state.isPaused && state.pausedAt) || snap.savedAt || Date.now()));
+      state.pausedAt = null;
       state.isPaused = false;
       state.pausedRemainingMs = 0;
       autoRolesMode = snap.autoRolesMode !== false;
@@ -1191,6 +1352,8 @@
         onStatus: (txt, ok) => updateNetBadge('ww-host-net-status', txt, ok),
         onPresence: () => {
           if (!state || !isHost) return;
+          trackPresence();
+          if (state.phase === 'DAY' && !state.voteLock) evaluateDayVotes();
           syncStateToClients();
           hooks.renderHost?.();
         },
@@ -1268,6 +1431,8 @@
     resetClientLocalState();
     lastReceivedSeq = -1;
     lastJoinSentAt = 0;
+    kickedOut = false;
+    askedToJoin = true;
 
     state = createInitialHostState();
     state.epoch = null;
@@ -1283,7 +1448,15 @@
         onConnected: () => announceJoin(true),
         onBeacon: (b) => {
           if (!state || !b || b.game !== 'werewolf') return;
-          if (b.epoch !== state.epoch || b.stateSeq !== lastReceivedSeq) announceJoin(false);
+          latestBeacon = b;
+          if (isBehindBeacon() && !resyncTimer) {
+            resyncTimer = setTimeout(() => {
+              resyncTimer = null;
+              if (!state || !isBehindBeacon()) return;
+              if (latestBeacon.epoch !== state.epoch) kickedOut = false; // phòng khác rồi
+              announceJoin(false);
+            }, BEACON_GRACE_MS);
+          }
         }
       });
     }
@@ -1299,25 +1472,40 @@
     announceJoin(true);
   }
 
+  function isBehindBeacon() {
+    return Boolean(latestBeacon) && (latestBeacon.epoch !== state.epoch || latestBeacon.stateSeq > lastReceivedSeq);
+  }
+
   function announceJoin(force) {
-    if (!session || isHost) return;
+    if (!session || isHost || kickedOut) return;
     const now = Date.now();
     if (!force && now - lastJoinSentAt < JOIN_THROTTLE_MS) return;
     lastJoinSentAt = now;
-    session.send('WW_JOIN', { name: myName, avatarId: myAvatarId });
+    session.send('WW_JOIN', { name: myName, avatarId: myAvatarId, asked: askedToJoin });
+  }
+
+  // Người chơi tự bấm xin vào (lại) phòng
+  function askToJoin() {
+    if (!session || isHost) return;
+    kickedOut = false;
+    askedToJoin = true;
+    try {
+      _win.AppUI?.markSession?.('player', 'werewolf');
+    } catch (_) {}
+    announceJoin(true);
+    hooks.renderPlayer?.();
   }
 
   function resetClientLocalState() {
     clientSecret = null;
     witchInfo = null;
-    alphaInfo = null;
     seerResult = null;
     detectiveResult = null;
-    wolfSync = { wolfVotes: {}, wolfCount: 1, lock: null };
+    wolfSync = emptyWolfSync();
+    peekedCheckId = null;
     wolfLockEndLocal = 0;
     cardRevealed = false;
     cardHasNews = false;
-    newsNotifiedSig = '';
     if (peekTimer) {
       clearTimeout(peekTimer);
       peekTimer = null;
@@ -1330,6 +1518,17 @@
 
   function cleanup() {
     clearHostTimers();
+    clearTimeout(secretRetryTimer);
+    clearTimeout(joinRetryTimer);
+    clearTimeout(resyncTimer);
+    clearTimeout(avatarTimer);
+    avatarTimer = null;
+    resyncTimer = null;
+    latestBeacon = null;
+    offlineSince.clear();
+    secretRetryTimer = null;
+    joinRetryTimer = null;
+    joinRetries = 0;
     if (peekTimer) {
       clearTimeout(peekTimer);
       peekTimer = null;
@@ -1380,6 +1579,12 @@
 
   function kickPlayer(playerId) {
     if (!isHost || !state || state.phase !== 'LOBBY' || !playerId) return;
+    const target = byId(playerId);
+    if (target && !target.isDemo) {
+      // Máy họ vẫn nối mạng và sẽ tự xin vào lại, nên phải nhớ và báo cho họ biết
+      state.kickedIds = [...new Set([...(state.kickedIds || []), playerId])];
+      if (session) session.send('WW_KICKED', {}, playerId);
+    }
     state.players = state.players.filter((x) => x.id !== playerId);
     if (autoRolesMode && state.players.length >= 5) {
       state.rolesConfig = getRecommendedRoles(state.players.length);
@@ -1452,10 +1657,14 @@
     if (p) p.id = newId;
     state.lovers = (state.lovers || []).map(swap);
     state.lastGuardedId = swap(state.lastGuardedId);
-    state.seerHistory = (state.seerHistory || []).map(swap);
+    state.seerLog = (state.seerLog || []).map((e) => ({ ...e, targetId: swap(e.targetId) }));
+    state.detectiveLog = (state.detectiveLog || []).map((e) => ({ ...e, aId: swap(e.aId), bId: swap(e.bId) }));
+    state.cardAcks = swapKeys(state.cardAcks);
+    state.privateNews = swapKeys(state.privateNews);
+    state.unrevealed = (state.unrevealed || []).map(swap);
+    if (Array.isArray(state.revoteCandidates)) state.revoteCandidates = state.revoteCandidates.map(swap);
     state.elderLivesMap = swapKeys(state.elderLivesMap);
     state.pendingHunterId = swap(state.pendingHunterId);
-    state.avengerPending = swap(state.avengerPending);
     state.silencedId = swap(state.silencedId);
     state.lastSilencedId = swap(state.lastSilencedId);
     state.sheriffId = swap(state.sheriffId);
@@ -1469,6 +1678,9 @@
       votes[swap(k)] = swap(v);
     });
     state.dayVotes = votes;
+    state.lastDayVotes = Object.fromEntries(
+      Object.entries(state.lastDayVotes || {}).map(([k, v]) => [swap(k), swap(v)])
+    );
 
     const sVotes = {};
     Object.entries(state.sheriffVotes || {}).forEach(([k, v]) => {
@@ -1505,6 +1717,7 @@
       na.wolfTarget = swap(na.wolfTarget);
       na.seerTarget = swap(na.seerTarget);
       na.detectiveTargets = (na.detectiveTargets || []).map(swap);
+      na.witchSaveTarget = swap(na.witchSaveTarget);
       na.witchPoisonTarget = swap(na.witchPoisonTarget);
       na.spellcasterTarget = swap(na.spellcasterTarget);
       na.serialKillerTarget = swap(na.serialKillerTarget);
@@ -1515,10 +1728,49 @@
     syncPlayerFlags();
   }
 
+  // Ghi lại mỗi người vắng mặt từ lúc nào
+  function trackPresence() {
+    state.players.forEach((p) => {
+      if (isOnline(p)) offlineSince.delete(p.id);
+      else if (!offlineSince.has(p.id)) offlineSince.set(p.id, Date.now());
+    });
+  }
+
+  // Đổi điện thoại giữa ván thì vào lại bằng đúng tên cũ. Khóa màn hình vài chục giây chưa tính là đã đi:
+  // nếu không, ai trùng tên mở app lên là chiếm luôn chỗ và xem được vai bí mật.
+  function findSeatToReclaim(name) {
+    trackPresence();
+    const wanted = name.toLowerCase();
+    const free = state.players.filter(
+      (p) => !p.isDemo && offlineSince.has(p.id) && Date.now() - offlineSince.get(p.id) >= SEAT_HANDOVER_MS
+    );
+    const exact = free.find((p) => p.name.toLowerCase() === wanted);
+    if (exact || / \d+$/.test(wanted)) return exact || null;
+    // Người thứ hai tên "Nam" đã được đổi thành "Nam 2" nhưng máy mới của họ vẫn xưng là "Nam"
+    const numbered = free.filter((p) => p.name.toLowerCase().replace(/ \d+$/, '') === wanted);
+    return numbered.length === 1 ? numbered[0] : null;
+  }
+
+  // Hai người cùng tên thì Bot và bảng phiếu không phân biệt được: người vào sau thêm số
+  function uniqueName(name, ownId) {
+    const taken = new Set(state.players.filter((p) => p.id !== ownId).map((p) => p.name.toLowerCase()));
+    if (!taken.has(name.toLowerCase())) return name;
+    const base = name.replace(/ \d+$/, '').slice(0, 17);
+    for (let i = 2; ; i++) {
+      const next = `${base} ${i}`;
+      if (!taken.has(next.toLowerCase())) return next;
+    }
+  }
+
   function handleHostMessage(msg) {
     if (!state || !isHost || !msg) return;
     const { senderId, type } = msg;
     const payload = msg.payload || {};
+
+    if (type === 'WW_AVATAR_GET') {
+      if (session) sendAvatars(payload.refs);
+      return;
+    }
 
     if (type === 'WW_JOIN') {
       const cleanName = String(payload.name || 'Người chơi').trim().slice(0, 20) || 'Người chơi';
@@ -1526,13 +1778,24 @@
       let player = byId(senderId);
       let changed = false;
 
+      if ((state.kickedIds || []).includes(senderId)) {
+        if (!payload.asked) {
+          if (session) session.send('WW_KICKED', {}, senderId);
+          return;
+        }
+        state.kickedIds = state.kickedIds.filter((id) => id !== senderId);
+      }
+
       if (!player) {
         if (state.phase !== 'LOBBY') {
-          const byName = state.players.find((p) => p.name.toLowerCase() === cleanName.toLowerCase() && !p.isDemo);
-          if (byName && !(session && session.isClientOnline && session.isClientOnline(byName.id))) {
+          const byName = findSeatToReclaim(cleanName);
+          if (byName) {
             remapPlayerId(byName.id, senderId);
             if (payload.avatarId) byName.avatarId = payload.avatarId;
+            // Mã của người này đổi thì sổ tay, đồng bọn, danh sách nạn nhân trên máy KHÁC cũng phải đổi theo
+            sendAllSecrets();
             resyncPlayer(byName, true);
+            state.players.forEach((p) => p.id !== byName.id && sendPendingPromptData(p));
             hooks.renderHost?.();
             return;
           }
@@ -1541,7 +1804,7 @@
         }
         player = {
           id: senderId,
-          name: cleanName,
+          name: uniqueName(cleanName, senderId),
           avatarId,
           ready: false,
           alive: true,
@@ -1557,8 +1820,9 @@
         }
         changed = true;
       } else if (state.phase === 'LOBBY') {
-        if (player.name !== cleanName || (payload.avatarId && player.avatarId !== payload.avatarId)) changed = true;
-        player.name = cleanName;
+        const nextName = uniqueName(cleanName, senderId);
+        if (player.name !== nextName || (payload.avatarId && player.avatarId !== payload.avatarId)) changed = true;
+        player.name = nextName;
         if (payload.avatarId) player.avatarId = payload.avatarId;
       }
 
@@ -1570,7 +1834,7 @@
     if (type === 'WW_RENAME') {
       const p = byId(senderId);
       if (p && state.phase === 'LOBBY') {
-        p.name = String(payload.name || p.name).trim().slice(0, 20) || p.name;
+        p.name = uniqueName(String(payload.name || p.name).trim().slice(0, 20) || p.name, senderId);
         if (payload.avatarId) p.avatarId = payload.avatarId;
         syncStateToClients();
         hooks.renderHost?.();
@@ -1605,12 +1869,27 @@
       return;
     }
 
+    if (type === 'WW_CARD_ACK') {
+      const p = state.cardCheck && payload.checkId === state.cardCheck.id ? byId(senderId) : null;
+      if (!p || !p.alive || state.cardAcks[p.id]) return;
+      state.cardAcks[p.id] = true;
+      syncStateToClients();
+      hooks.renderHost?.();
+      maybeFinishCardCheck();
+      return;
+    }
+
     if ((type === 'WW_DAY_VOTE' || type === 'WW_VOTE') && state.phase === 'DAY') {
-      if (!['day', 'dawn'].includes(state.flow && state.flow.key)) return;
+      // Chỉ nhận phiếu khi Bot đã mở bỏ phiếu, tránh phiếu bấm sớm bị xóa mất
+      if (!state.flow || state.flow.key !== 'day') return;
       const voter = state.players.find((x) => x.id === senderId && x.alive);
       if (!voter) return;
       const tId = payload.targetId;
-      if (tId === '__skip__' || state.players.some((x) => x.id === tId && x.alive && x.id !== senderId)) {
+      const allowed = !Array.isArray(state.revoteCandidates) || state.revoteCandidates.includes(tId);
+      if (
+        tId === '__skip__' ||
+        (allowed && state.players.some((x) => x.id === tId && x.alive && x.id !== senderId))
+      ) {
         if (state.dayVotes[senderId] === tId) return;
         state.dayVotes[senderId] = tId;
         state.voteLockPaused = false;
@@ -1627,8 +1906,9 @@
     }
 
     if (type === 'WW_SHERIFF_TRANSFER' && state.phase === 'SHERIFF_TRANSFER') {
-      if (senderId === state.sheriffId) {
-        resolveSheriffTransfer(payload.targetId || null);
+      const heir = payload.targetId || null;
+      if (senderId === state.sheriffId && (!heir || state.players.some((p) => p.id === heir && p.alive))) {
+        resolveSheriffTransfer(heir);
       }
       return;
     }
@@ -1671,10 +1951,13 @@
     if (!state) return;
     state.voteLockPaused = false;
     state.revoteUsed = false;
+    state.revoteCandidates = null;
+    if (Object.keys(state.dayVotes || {}).length) state.lastDayVotes = state.dayVotes;
     state.dayVotes = {};
     state.dayDeadline = null;
     clearNamedTimer('dayDeadline');
     clearNamedTimer('dayWarn');
+    clearNamedTimer('voteOffline');
   }
 
   function armDayDeadline({ resumed = false } = {}) {
@@ -1716,26 +1999,24 @@
     const tally = getDayVoteTally();
     addLog('⏰ Hết giờ bỏ phiếu — chốt theo phiếu hiện có.', { icon: '⏰' });
 
-    if (!tally.leaderId) {
-      skipLynchToNight();
+    settleVotes(tally);
+  }
+
+  function settleVotes(tally) {
+    if (tally.leaderId && tally.isTie && settingsOf().tieRule === 'revote' && !state.revoteUsed) {
+      startRevote(tally);
       return;
     }
-    if (tally.isTie) {
-      if (settingsOf().tieRule === 'revote' && !state.revoteUsed) startRevote(tally);
-      else skipLynchToNight();
-      return;
-    }
-    if (tally.leaderId === '__skip__') {
-      skipLynchToNight();
-      return;
-    }
-    if (byId(tally.leaderId) && byId(tally.leaderId).alive) lynchPlayer(tally.leaderId);
+    const target = tally.leaderId && !tally.isTie ? byId(tally.leaderId) : null;
+    if (target && target.alive) lynchPlayer(target.id);
     else skipLynchToNight();
   }
 
   function startRevote(tally) {
     _clearVoteLock();
     state.revoteUsed = true;
+    // Vòng 2 chỉ chọn giữa những người đang hòa (hoặc bỏ phiếu trắng)
+    state.revoteCandidates = tiedIds(tally).filter((id) => id !== '__skip__');
     const names = tiedNames(tally);
     state.dayVotes = {};
     state.voteLockPaused = false;
@@ -1744,11 +2025,19 @@
     try {
       _win.AudioEngine?.playVoteGavel?.();
     } catch (_) {}
+    const only = state.revoteCandidates.length === 1 ? byId(state.revoteCandidates[0]) : null;
+    if (only) {
+      setBotSpeech(`${only.name} đang hòa với phiếu trắng! Cả làng bỏ phiếu lại: treo cổ ${only.name}, hay bỏ phiếu trắng?`, {
+        promptKey: 'vote_tie_revote'
+      });
+      armDayDeadline();
+      return;
+    }
     setBotSpeech(
       narrate(
         'vote_tie_revote',
         { names: joinNames(names) },
-        `Hòa phiếu giữa ${joinNames(names)}! Mọi người thảo luận thêm và bỏ phiếu lại — lần này hòa nữa thì không ai bị treo cổ.`
+        `Hòa phiếu giữa ${joinNames(names)}! Cả làng bỏ phiếu lại giữa những người đang hòa. Hòa nữa thì không ai bị treo cổ.`
       ),
       { promptKey: 'vote_tie_revote' }
     );
@@ -1773,19 +2062,36 @@
     });
   }
 
+  function tiedIds(tally) {
+    return tally.entries.map(([tId]) => tId).filter((tId) => (tally.weights[tId] || 0) === tally.topVotes);
+  }
+
   function tiedNames(tally) {
-    return tally.entries
-      .filter(([tId]) => (tally.weights[tId] || 0) === tally.topVotes)
-      .map(([tId]) => (tId === '__skip__' ? 'phiếu trắng' : (byId(tId) || {}).name || '?'));
+    return tiedIds(tally).map((tId) => (tId === '__skip__' ? 'phiếu trắng' : (byId(tId) || {}).name || '?'));
+  }
+
+  function isOnline(p) {
+    return Boolean(p && (p.isDemo || !session || !session.isClientOnline || session.isClientOnline(p.id)));
   }
 
   function evaluateDayVotes() {
     if (!state || !isHost || state.phase !== 'DAY' || !state.flow || state.flow.key !== 'day') return;
     const realAlive = state.players.filter((p) => p.alive && !p.isDemo);
     if (realAlive.length === 0) return;
-    const allDone = realAlive.every((p) => Boolean(state.dayVotes[p.id]));
-    if (!allDone) {
+    const missing = realAlive.filter((p) => !state.dayVotes[p.id]);
+    const allGone = missing.length > 0 && missing.length < realAlive.length && missing.every((p) => !isOnline(p));
+    if (!allGone) clearNamedTimer('voteOffline');
+    if (missing.length > 0 && !(allGone && absentWaited)) {
       if (state.voteLock) _clearVoteLock();
+      if (allGone && !activeTimers.voteOffline) {
+        armTimer('voteOffline', VOTE_OFFLINE_MS, () => {
+          absentWaited = true;
+          evaluateDayVotes();
+          absentWaited = false;
+          syncStateToClients();
+          hooks.renderHost?.();
+        });
+      }
       return;
     }
     if (settingsOf().autoVoteLock === false) {
@@ -1813,7 +2119,7 @@
     } else if (tally.leaderId === '__skip__') {
       kind = 'skip';
       lockPromptKey = 'vote_all_skip';
-      text = 'Đa số bỏ phiếu trắng! Hôm nay không ai bị treo cổ. Bot sẽ chuyển sang đêm sau 8 giây — ai muốn đổi phiếu thì đổi ngay!';
+      text = 'Phiếu trắng nhiều nhất! Hôm nay không ai bị treo cổ. Bot sẽ chuyển sang đêm sau 8 giây — ai muốn đổi phiếu thì đổi ngay!';
     } else {
       kind = 'lynch';
       targetId = tally.leaderId;
@@ -1833,18 +2139,17 @@
     }
   }
 
-  function finalizeVoteNow() {
-    if (!isHost || !state || state.phase !== 'DAY') return;
+  // Quản Trò bấm chốt: theo đúng luật hòa phiếu trong Cài đặt, giống hệt khi Bot tự chốt
+  // shown = kết quả đang hiện trong hộp xác nhận. Có người đổi phiếu trong lúc đó thì không chốt, phải hỏi lại.
+  function finalizeVoteNow(shown) {
+    if (!isHost || !state || state.phase !== 'DAY' || state.isPaused || !state.flow || state.flow.key !== 'day') return;
     const tally = getDayVoteTally();
-    if (!tally.leaderId || tally.isTie || tally.leaderId === '__skip__') {
-      skipLynchToNight();
-      return;
-    }
-    if (byId(tally.leaderId) && byId(tally.leaderId).alive) {
-      lynchPlayer(tally.leaderId);
-    } else {
-      skipLynchToNight();
-    }
+    if (shown && voteOutcome(shown) !== voteOutcome(tally)) return 'changed';
+    settleVotes(tally);
+  }
+
+  function voteOutcome(tally) {
+    return tally.isTie ? `hòa:${tiedIds(tally).sort().join()}` : String(tally.leaderId || '');
   }
 
   // ==================== HOST GAME LOGIC ====================
@@ -1873,7 +2178,8 @@
       p.sheriff = false;
       p.silenced = false;
       p.shielded = false;
-      if (p.roleId === 'elder') state.elderLivesMap[p.id] = 2;
+      p.convertedReason = '';
+      if (p.roleId === 'elder') state.elderLivesMap[p.id] = rules().ELDER_LIVES;
     });
 
     state.phase = 'ROLE_REVEAL';
@@ -1881,10 +2187,14 @@
     state.nightNumber = 0;
     state.nightStep = null;
     state.lastGuardedId = null;
-    state.seerHistory = [];
+    state.seerLog = [];
+    state.detectiveLog = [];
+    state.cardCheck = null;
+    state.cardAcks = {};
+    state.privateNews = {};
+    state.unrevealed = [];
     state.lovers = [];
     state.alphaWolfConvertUsed = false;
-    state.alphaWolfState = { curseUsed: false };
     state.witchPotions = { save: true, poison: true };
     state.witchState = { saveUsed: false, poisonUsed: false };
     state.nightActions = createNightActions();
@@ -1901,12 +2211,12 @@
     state.pausedRemainingMs = 0;
     state.peacefulStreak = 0;
     resetDayVoteState();
+    state.lastDayVotes = {};
     state.gameNo = (state.gameNo || 0) + 1;
     state.stepWatch = null;
     state.queuedHunterShot = null;
     state.pendingHunterId = null;
     state.pendingRevengeRole = null;
-    state.avengerPending = null;
     state.pendingHunterNext = null;
     state.hunterQueue = [];
     state.winner = null;
@@ -1937,33 +2247,223 @@
       if (st.nightPace !== 'normal') parts.push(`nhịp đêm ${NIGHT_PACE_CONFIG[st.nightPace].label.toLowerCase()}`);
       if (st.sheriffEnabled) parts.push('bật Trưởng Làng (1,5 phiếu)');
       if (st.lastWordsEnabled) parts.push(`Lời trăng trối ${st.lastWordsSeconds} giây`);
+      if (st.revealOnDeath) parts.push('lật vai khi chết');
       if (st.storyTheme !== 'classic') parts.push(`cốt truyện: ${st.storyTheme}`);
       if (st.dynamicEvents) parts.push('lời dẫn biến thiên');
       if (st.campaignMode) parts.push('Đêm Liên Hoàn');
       if (parts.length) addLog(`Cài đặt ván: ${parts.join('; ')}.`, { icon: '⚙️', phase: 'setup' });
     }
 
+    openCardCheck('role');
     setFlow('role_reveal');
     syncStateToClients();
-    state.players.forEach((p) => {
-      if (!p.isDemo) sendSecretToPlayer(p);
-    });
+    sendAllSecrets();
     hooks.renderHost?.();
-    runRoleReveal();
+    runCardCheckSpeech();
   }
 
-  function runRoleReveal() {
+  // ==================== CẢ LÀNG CÙNG XEM THẺ BÀI ====================
+  // Ai cũng phải giữ thẻ và bấm "Đã xem", kể cả người không có gì mới. Nhờ vậy người vừa được
+  // se duyên hay vừa hóa Sói biết ngay tin của mình mà không ai nhìn vào đoán ra được.
+  function openCardCheck(kind) {
+    state.cardSeq = (state.cardSeq || 0) + 1;
+    state.cardCheck = { id: `${state.gameNo || 0}.${state.cardSeq}`, kind, spoken: false };
+    state.cardAcks = {};
+  }
+
+  function cardWaitingPlayers() {
+    if (!state || !state.cardCheck) return [];
+    return state.players.filter((p) => p.alive && !p.isDemo && !state.cardAcks[p.id]);
+  }
+
+  function runCardCheckSpeech() {
+    const kind = state.cardCheck.kind;
+    const key = kind === 'role' ? 'game_start' : kind === 'lovers' ? 'lovers_check' : 'dawn_check';
     setBotSpeech(
-      'Trò chơi Ma Sói bắt đầu! Mọi người hãy nhấn và giữ thẻ bài trên điện thoại để xem vai trò bí mật của mình nhé.',
+      narrate(key),
       () => {
-        armStepTimer(() => {
-          if (state && state.phase === 'ROLE_REVEAL') {
-            beginNextNight();
-          }
-        }, 2400);
+        if (!state.cardCheck || state.cardCheck.kind !== kind) return;
+        state.cardCheck.spoken = true;
+        persistHost();
+        if (kind === 'dawn') armTimer('cardWait', DAWN_CARD_WAIT_MS, () => finishCardCheck());
+        armTimer('cardRemind', CARD_REMIND_MS[kind], () => {
+          if (cardWaitingPlayers().length) setBotSpeech(narrate('card_wait'), { promptKey: 'card_wait' });
+        });
+        maybeFinishCardCheck();
       },
-      { promptKey: 'game_start' }
+      { promptKey: key }
     );
+  }
+
+  function maybeFinishCardCheck() {
+    if (!state || !state.cardCheck || !state.cardCheck.spoken || cardWaitingPlayers().length > 0) return;
+    if (state.cardCheck.kind !== 'dawn') return; // cả làng sắp phải nhắm mắt: Quản Trò bấm mới đi tiếp
+    armTimer('cardWait', 900, () => finishCardCheck());
+  }
+
+  function finishCardCheck() {
+    if (!state || !state.cardCheck) return;
+    const kind = state.cardCheck.kind;
+    clearHostTimers();
+    state.cardCheck = null;
+    state.cardAcks = {};
+    if (kind === 'role') {
+      beginNextNight();
+    } else if (kind === 'lovers') {
+      if (stepResolved || state.phase !== 'NIGHT' || state.nightStep !== 'card_check') return;
+      stepResolved = true;
+      closeNightStep('sleep_all');
+    } else {
+      proceedAfterDawnPhase();
+    }
+  }
+
+  function skipCardCheck() {
+    if (!isHost || !state || !state.cardCheck || state.isPaused) return;
+    finishCardCheck();
+  }
+
+  // X → S: bỏ hẳn vai cũ, thành Ma Sói thường (L1 trong docs/LUAT-MA-SOI.md)
+  function convertToWolf(conversion) {
+    const p = byId(conversion && conversion.id);
+    if (!p || isWolfRole(p.roleId)) return;
+    const before = roleNameOf(p);
+    p.roleId = 'werewolf';
+    p.convertedReason = conversion.reason;
+    addLog(`${p.name} (${before}) HÓA SÓI vì ${CONVERT_NOTE[conversion.reason] || 'lời nguyền'}.`, {
+      icon: '🌘',
+      secret: true
+    });
+  }
+
+  const OLD_ROLE_LOST = 'Vai cũ mất tác dụng, từ giờ bạn thắng thua cùng bầy Sói.';
+
+  // joinTonight: hóa Sói ngay Đêm 1 vì se duyên thì đi săn luôn đêm đó
+  function newsOfTurned(conversion, joinTonight) {
+    const why =
+      conversion.reason === 'love'
+        ? `Người yêu của bạn là ${(byId(conversion.by) || {}).name || '?'}, một Ma Sói, nên bạn cũng hóa Sói. Một người chết, người kia chết theo.`
+        : conversion.reason === 'cursed'
+        ? 'Đêm qua Sói cắn bạn và dòng máu Bán Sói đã thức tỉnh.'
+        : 'Đêm qua Sói Đầu Đàn đã nguyền bạn.';
+    return {
+      tone: 'wolf',
+      aboutLover: conversion.reason === 'love',
+      title: '🐺 BẠN ĐÃ HÓA MA SÓI!',
+      lines: [
+        why,
+        OLD_ROLE_LOST,
+        joinTonight
+          ? 'Lát nữa Bot gọi "Bầy Sói" thì mở mắt cùng đồng bọn.'
+          : 'Từ đêm nay Bot gọi "Bầy Sói" thì mở mắt cùng đồng bọn.'
+      ]
+    };
+  }
+
+  function newsForPack(joinedNames) {
+    return {
+      tone: 'pack',
+      title: `🐺 Bầy Sói có thêm: ${joinNames(joinedNames)}`,
+      lines: ['Đồng bọn mới cũng đã được báo tên cả bầy.']
+    };
+  }
+
+  // Tin riêng sau khi se duyên (Đêm 1)
+  function buildLoversNews(conversions) {
+    const news = {};
+    const turned = new Map((conversions || []).map((c) => [c.id, c]));
+    const joined = (conversions || []).map((c) => (byId(c.id) || {}).name || '?');
+    state.players.forEach((p) => {
+      const partner = byId(rules().partnerOf(state.lovers, p.id));
+      if (turned.has(p.id)) {
+        news[p.id] = newsOfTurned(turned.get(p.id), true);
+      } else if (partner && isWolfRole(p.roleId)) {
+        news[p.id] = {
+          tone: 'love',
+          aboutLover: true,
+          title: `💘 Bạn được se duyên với ${partner.name}`,
+          lines: [
+            turned.has(partner.id)
+              ? `Vì yêu bạn, ${partner.name} đã hóa Ma Sói và vào bầy.`
+              : `${partner.name} cũng là Sói trong bầy.`,
+            'Một người chết, người kia chết theo.'
+          ]
+        };
+      } else if (partner) {
+        news[p.id] = {
+          tone: 'love',
+          aboutLover: true,
+          title: `💘 Bạn được se duyên với ${partner.name}`,
+          lines: [
+            'Một người chết, người kia chết theo.',
+            `${partner.name} KHÔNG phải Ma Sói (yêu Sói thì bạn đã hóa Sói rồi).`,
+            'Hai bạn giữ nguyên vai và phe của mình.'
+          ]
+        };
+      } else if (joined.length && isWolfRole(p.roleId)) {
+        news[p.id] = newsForPack(joined);
+      } else {
+        news[p.id] = {
+          tone: 'none',
+          title: '✅ Bạn không được se duyên',
+          lines: [`Bạn vẫn là ${roleNameOf(p)}. Không có gì thay đổi.`]
+        };
+      }
+    });
+    return news;
+  }
+
+  // Tin riêng mỗi sáng
+  function buildDawnNews(result, curseFailed) {
+    const news = {};
+    const turned = new Map(result.conversions.map((c) => [c.id, c]));
+    const joined = result.conversions.map((c) => (byId(c.id) || {}).name || '?');
+    state.players.forEach((p) => {
+      if (!p.alive) return;
+      if (turned.has(p.id)) {
+        news[p.id] = newsOfTurned(turned.get(p.id), false);
+        return;
+      }
+      if (isWolfRole(p.roleId) && joined.length) {
+        news[p.id] = newsForPack(joined);
+        return;
+      }
+      if (result.armorBroken.includes(p.id)) {
+        news[p.id] = {
+          tone: 'armor',
+          title: '🛡️ Đêm qua Sói đã cắn bạn, giáp đã vỡ!',
+          lines: ['Bạn vẫn sống. Lần sau bị Sói cắn là chết thật.']
+        };
+        return;
+      }
+      if (curseFailed && p.roleId === 'alpha_wolf') {
+        news[p.id] = {
+          tone: 'pack',
+          title: '🩸 Lời nguyền đêm qua không thành',
+          lines: ['Con mồi không hóa Sói vì lời nguyền. Bạn vẫn còn quyền Nguyền để dùng lại.']
+        };
+        return;
+      }
+      news[p.id] = {
+        tone: 'none',
+        title: '✅ Không có gì thay đổi',
+        lines: [`Bạn vẫn là ${roleNameOf(p)}.`]
+      };
+    });
+    return news;
+  }
+
+  // Hết ngày: dừng ở đây cho cả bàn bàn tán, Quản Trò bấm thì đêm mới xuống
+  function openNightGate() {
+    state.phase = 'DAY';
+    setFlow('to_night');
+    syncStateToClients();
+    hooks.renderHost?.();
+  }
+
+  function startNight() {
+    if (!isHost || !state || state.isPaused || !state.flow || state.flow.key !== 'to_night') return;
+    beginNextNight();
   }
 
   function beginNextNight() {
@@ -1975,7 +2475,13 @@
     state.silencedId = null;
     state.detectiveCheck = null;
     state.lastWords = null;
+    state.cardCheck = null;
+    state.cardAcks = {};
+    state.privateNews = {};
+    state.unrevealed = [];
     state.nightVictims = createNightVictims();
+    state._dawnCheckDone = false;
+    state._silencedAnnounced = false;
     state._nightLastWordsDone = false;
     state._lynchLastWordsDone = false;
     state._nightDeadNames = [];
@@ -1988,22 +2494,14 @@
     stepResolved = false;
     addLog(`Đêm thứ ${state.nightNumber} bắt đầu.`, { icon: '🌙' });
     setFlow('night_intro');
+    sendAllSecrets();
     runNightIntro();
   }
 
   function runNightIntro() {
     hooks.renderHost?.();
     const st = settingsOf();
-    let introText;
-    if (st.storyTheme === 'classic' && !st.dynamicEvents) {
-      introText = `Đêm thứ ${state.nightNumber}. Trời tối rồi, xin mời tất cả mọi người nhắm mắt lại!`;
-    } else {
-      introText = narrate(
-        'night_start',
-        { round: state.nightNumber },
-        `Đêm thứ ${state.nightNumber}. Trời tối rồi, xin mời tất cả mọi người nhắm mắt lại!`
-      );
-    }
+    let introText = `Đêm thứ ${state.nightNumber}. ${narrate('night_start', { round: state.nightNumber })}`;
 
     if (state.nightNumber === 1 && st.campaignMode) {
       try {
@@ -2026,20 +2524,17 @@
   }
 
   function getActiveNightOrder(cfg, nightNum) {
-    const rolesCfg = cfg || (state && state.rolesConfig) || {};
-    const nNum = nightNum !== undefined && nightNum !== null ? Number(nightNum) : (state && state.nightNumber) || 1;
-    const order = [];
-    if (nNum === 1 && (rolesCfg.cupid || 0) > 0) order.push('cupid');
-    if ((rolesCfg.guard || 0) > 0) order.push('guard');
-    order.push('werewolf');
-    // [H3-Bug] Luôn đưa Sói Đầu Đàn vào thứ tự đêm nếu có trong rolesConfig (không phụ thuộc đã dùng nguyền chưa)
-    if ((rolesCfg.alpha_wolf || 0) > 0) order.push('alpha_wolf');
-    if ((rolesCfg.seer || 0) > 0) order.push('seer');
-    if ((rolesCfg.detective || 0) > 0) order.push('detective');
-    if ((rolesCfg.witch || 0) > 0) order.push('witch');
-    if ((rolesCfg.spellcaster || 0) > 0) order.push('spellcaster');
-    if ((rolesCfg.serial_killer || 0) > 0) order.push('serial_killer');
-    return order;
+    const night = nightNum !== undefined && nightNum !== null ? Number(nightNum) : (state && state.nightNumber) || 1;
+    const order = rules().nightOrder(cfg || (state && state.rolesConfig) || {}, night);
+    return cfg ? order : order.filter((step) => !isPubliclyGone(step));
+  }
+
+  // Ván "Lật vai khi chết": vai nào cả làng đã thấy chết thì khỏi gọi nữa, đêm ngắn hơn.
+  // Vai biến mất vì hóa Sói thì vẫn phải gọi như thường, nếu không là lộ.
+  function isPubliclyGone(step) {
+    if (!state || !settingsOf().revealOnDeath) return false;
+    if (['cupid', 'card_check', 'werewolf'].includes(step)) return false;
+    return !aliveWithRole(step) && state.players.some((p) => !p.alive && p.roleId === step);
   }
 
   function advanceNightStep() {
@@ -2079,13 +2574,12 @@
       const na = state.nightActions;
       if (step === 'werewolf') {
         if (na.wolfFirstPickAt || na.wolfLock) return null;
-        return aliveWolves().find((w) => !w.isDemo) || null;
+        const real = aliveWolves().filter((w) => !w.isDemo);
+        return real.find(isOnline) || real[0] || null;
       }
       if (step === 'seer' && na.seerInspected) return null;
       if (step === 'detective' && na.detectiveChecked) return null;
-      if (step === 'alpha_wolf') {
-        if (state.alphaWolfConvertUsed || !na.wolfTarget) return null;
-      }
+      if (step === 'card_check') return null;
       const p = state.players.find((x) => x.alive && x.roleId === step);
       return p && !p.isDemo ? p : null;
     }
@@ -2098,8 +2592,25 @@
 
   function armReminders() {
     const watch = state && state.stepWatch;
-    if (!watch || watch.level >= REMIND_AT_MS.length) return;
+    if (!watch) return;
     const key = watch.key;
+    const isGone = (p) => Boolean(p) && !isOnline(p);
+    const gone = watch.level > 0 && isGone(stepWaitingPlayer());
+    if (gone || watch.level >= REMIND_AT_MS.length) {
+      armTimer('remind', Math.max(3000, watch.startedAt + (gone ? STEP_OFFLINE_MS : STEP_GIVEUP_MS) - Date.now()), () => {
+        const cur = state.stepWatch;
+        const waiting = cur && cur.key === key ? stepWaitingPlayer() : null;
+        if (!waiting) return;
+        if (gone && !isGone(waiting)) {
+          armReminders(); // vừa kết nối lại: cho thao tác như thường
+          return;
+        }
+        addLog(`${waiting.name} không thao tác quá lâu nên Bot bỏ lượt.`, { icon: '⏭️', secret: state.phase === 'NIGHT' });
+        if (state.phase === 'NIGHT') skipNightStep();
+        else skipRevenge();
+      });
+      return;
+    }
     armTimer('remind', Math.max(3000, watch.startedAt + REMIND_AT_MS[watch.level] - Date.now()), () => {
       const cur = state.stepWatch;
       if (!cur || cur.key !== key) return;
@@ -2120,9 +2631,7 @@
             ? `call_${step}`
             : undefined;
         setBotSpeech(
-          step === 'werewolf'
-            ? 'Ma Sói ơi, hãy mở mắt dậy và chọn con mồi đêm nay!'
-            : `${STEP_CALL_NAME[step] || 'Bạn'} ơi, hãy thao tác trên điện thoại của mình nhé!`,
+          `${STEP_CALL_NAME[step] || 'Bạn'} ơi, hãy thao tác trên điện thoại của mình nhé!`,
           { promptKey: remindKey }
         );
       }
@@ -2161,11 +2670,27 @@
     const agreed = picks.length > 0 && picks.every((t) => isValidPrey(t) && t === picks[0]) ? picks[0] : null;
     if (agreed) {
       if (!na.wolfLock || na.wolfLock.targetId !== agreed) {
-        na.wolfLock = { targetId: agreed, endsAt: Date.now() + WOLF_LOCK_MS };
+        const canCurse =
+          !state.alphaWolfConvertUsed && !na.curse && real.some((w) => w.roleId === 'alpha_wolf');
+        na.wolfLock = { targetId: agreed, endsAt: Date.now() + (canCurse ? WOLF_LOCK_CURSE_MS : WOLF_LOCK_MS) };
       }
     } else {
       na.wolfLock = null;
     }
+    persistHost();
+    armWolfTimers();
+    sendWolfSyncAll();
+  }
+
+  // Sói Đầu Đàn bật/tắt Nguyền ngay trong lượt săn, cả bầy đều thấy
+  function setWolfCurse(player, on) {
+    const na = state.nightActions;
+    if (player.roleId !== 'alpha_wolf' || state.alphaWolfConvertUsed || na.curse === on) {
+      sendWolfSync(player);
+      return;
+    }
+    na.curse = on;
+    if (na.wolfLock) na.wolfLock = { targetId: na.wolfLock.targetId, endsAt: Date.now() + WOLF_LOCK_MS };
     persistHost();
     armWolfTimers();
     sendWolfSyncAll();
@@ -2241,462 +2766,278 @@
   }
 
   function runNightStepPrompt(step) {
+    if (step === 'card_check') {
+      runLoversCheckStep();
+      return;
+    }
     ensureWatch(`night${state.nightNumber}:${step}`);
     armReminders();
     if (step === 'cupid') runCupidStep();
     else if (step === 'guard') runGuardStep();
     else if (step === 'werewolf') runWerewolfStep();
-    else if (step === 'alpha_wolf') runAlphaWolfStep();
+    else if (step === 'serial_killer') runSerialKillerStep();
+    else if (step === 'witch') runWitchStep();
     else if (step === 'seer') runSeerStep();
     else if (step === 'detective') runDetectiveStep();
-    else if (step === 'witch') runWitchStep();
     else if (step === 'spellcaster') runSpellcasterStep();
-    else if (step === 'serial_killer') runSerialKillerStep();
   }
 
-  function closeNightStep(text, promptKey) {
-    setFlow('night_step_done');
+  function shuffled(list) {
+    const pool = [...list];
+    for (let i = pool.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [pool[i], pool[j]] = [pool[j], pool[i]];
+    }
+    return pool;
+  }
+
+  function aliveWithRole(roleId) {
+    return state.players.find((p) => p.alive && p.roleId === roleId) || null;
+  }
+
+  // Gọi một vai dậy. Vai đã chết, đã hóa Sói hoặc là bot thử nghiệm thì Bot vẫn gọi và chờ
+  // một khoảng ngẫu nhiên rồi tự đóng lượt, để không ai đoán được vai đó còn hay mất.
+  function callRole(step, actor, autoFinish) {
+    setBotSpeech(
+      narrate(`call_${step}`),
+      () => {
+        if (!actor || actor.isDemo) armStepTimer(autoFinish, fakeActDelay(step));
+      },
+      { promptKey: `call_${step}` }
+    );
+  }
+
+  // Đóng lượt: tối thiểu phải đủ một nhịp để bấm nhanh hay chậm nghe đều như nhau
+  function closeNightStep(key) {
+    setFlow('night_step_done', { key });
     const startedAt = (state.stepWatch && state.stepWatch.startedAt) || 0;
     const wait = skipStepFloorOnce ? 0 : Math.max(0, startedAt + paceCfg().floorMs - Date.now());
     skipStepFloorOnce = false;
     const speakClose = () => {
       if (!state || state.phase !== 'NIGHT' || !state.flow || state.flow.key !== 'night_step_done') return;
       setBotSpeech(
-        text,
+        narrate(key),
         () => {
           armStepTimer(() => advanceNightStep(), 900 + Math.round(Math.random() * 700));
         },
-        { promptKey }
+        { promptKey: key }
       );
     };
     if (wait > 0) armStepTimer(speakClose, wait);
     else speakClose();
   }
 
+  function claimStep(step) {
+    if (stepResolved || !state || state.phase !== 'NIGHT' || state.nightStep !== step) return false;
+    stepResolved = true;
+    clearHostTimers();
+    return true;
+  }
+
   function runCupidStep() {
-    const aliveCupid = state.players.find((p) => p.alive && p.roleId === 'cupid');
-    const st = settingsOf();
-    const callTxt =
-      st.storyTheme === 'classic' && !st.dynamicEvents
-        ? 'Thần Tình Yêu ơi, hãy mở mắt dậy và chọn 2 người để ghép thành Cặp Đôi Tình Nhân!'
-        : narrate('call_cupid', {}, 'Thần Tình Yêu ơi, hãy mở mắt dậy và chọn 2 người để ghép thành Cặp Đôi Tình Nhân!');
-    setBotSpeech(
-      callTxt,
-      () => {
-        if (!aliveCupid) {
-          armStepTimer(() => finishCupidStep([]), fakeActDelay('cupid'));
-        } else if (aliveCupid.isDemo) {
-          const pool = [...state.players].filter((p) => p.alive);
-          for (let i = pool.length - 1; i > 0; i--) {
-            const j = Math.floor(Math.random() * (i + 1));
-            [pool[i], pool[j]] = [pool[j], pool[i]];
-          }
-          const pair = pool.length >= 2 ? [pool[0].id, pool[1].id] : [];
-          armStepTimer(() => finishCupidStep(pair), fakeActDelay('cupid'));
-        }
-      },
-      { promptKey: 'call_cupid' }
+    const cupid = aliveWithRole('cupid');
+    callRole('cupid', cupid, () =>
+      finishCupidStep(
+        cupid
+          ? shuffled(state.players.filter((p) => p.alive))
+              .slice(0, 2)
+              .map((p) => p.id)
+          : []
+      )
     );
   }
 
   function finishCupidStep(targetIds) {
-    if (stepResolved || !state || state.phase !== 'NIGHT' || state.nightStep !== 'cupid') return;
-    stepResolved = true;
-    clearHostTimers();
+    if (!claimStep('cupid')) return;
     const valid = Array.isArray(targetIds)
       ? [...new Set(targetIds)].filter((id) => state.players.some((p) => p.id === id && p.alive)).slice(0, 2)
       : [];
+    let conversions = [];
     if (valid.length === 2) {
       state.lovers = valid;
       state.nightActions.cupidTargets = valid;
       const [a, b] = valid.map(byId);
-      const cross = getPlayerSide(a.roleId) !== getPlayerSide(b.roleId);
-      addLog(
-        `Thần Tình Yêu ghép đôi ${describe(a)} và ${describe(b)} — ${cross ? 'KHÁC phe (có thể thành Phe Thứ 3)' : 'cùng phe'}.`,
-        { icon: '💘', secret: true }
-      );
-      valid.forEach((id) => {
-        const lp = byId(id);
-        if (lp) sendSecretToPlayer(lp);
-      });
+      addLog(`Thần Tình Yêu se duyên ${describe(a)} và ${describe(b)}.`, { icon: '💘', secret: true });
+      conversions = rules().loveConversions(state.players, state.lovers);
+      conversions.forEach(convertToWolf);
     } else {
-      addLog('Thần Tình Yêu không ghép đôi ai.', { icon: '💘', secret: true });
+      addLog('Thần Tình Yêu không se duyên cho ai.', { icon: '💘', secret: true });
     }
-    closeNightStep(narrate('sleep_cupid', {}, 'Thần Tình Yêu đã se duyên xong. Xin mời Thần Tình Yêu nhắm mắt lại.'), 'sleep_cupid');
+    state.privateNews = buildLoversNews(conversions);
+    closeNightStep('sleep_cupid');
+  }
+
+  // Đêm 1, ngay sau Thần Tình Yêu: cả làng mở mắt xem thẻ. Ai hóa Sói vì yêu biết trước lượt bầy Sói.
+  function runLoversCheckStep() {
+    if (!state.cardCheck || state.cardCheck.kind !== 'lovers') openCardCheck('lovers');
+    sendAllSecrets();
+    syncStateToClients();
+    hooks.renderHost?.();
+    runCardCheckSpeech();
   }
 
   function runGuardStep() {
-    const aliveGuard = state.players.find((p) => p.alive && p.roleId === 'guard');
-    const st = settingsOf();
-    const callTxt =
-      st.storyTheme === 'classic' && !st.dynamicEvents
-        ? 'Bảo Vệ ơi, hãy mở mắt dậy và chọn một người để bảo vệ đêm nay.'
-        : narrate('call_guard', {}, 'Bảo Vệ ơi, hãy mở mắt dậy và chọn một người để bảo vệ đêm nay.');
-    setBotSpeech(
-      callTxt,
-      () => {
-        if (!aliveGuard) {
-          armStepTimer(() => finishGuardStep(null), fakeActDelay('guard'));
-        } else if (aliveGuard.isDemo) {
-          const candidates = state.players.filter((p) => p.alive && p.id !== state.lastGuardedId);
-          const pick = candidates[Math.floor(Math.random() * candidates.length)];
-          armStepTimer(() => finishGuardStep(pick ? pick.id : null), fakeActDelay('guard'));
-        }
-      },
-      { promptKey: 'call_guard' }
-    );
+    const guard = aliveWithRole('guard');
+    callRole('guard', guard, () => {
+      const pick = guard ? shuffled(state.players.filter((p) => p.alive && p.id !== state.lastGuardedId))[0] : null;
+      finishGuardStep(pick ? pick.id : null);
+    });
   }
 
   function finishGuardStep(targetId) {
-    if (stepResolved || !state || state.phase !== 'NIGHT' || state.nightStep !== 'guard') return;
-    stepResolved = true;
-    clearHostTimers();
+    if (!claimStep('guard')) return;
     state.nightActions.guardTarget = targetId || null;
     state.lastGuardedId = targetId || null;
     syncPlayerFlags();
     const t = targetId ? byId(targetId) : null;
-    addLog(t ? `Bảo Vệ chọn bảo vệ ${describe(t)}.` : 'Bảo Vệ không bảo vệ ai.', { icon: '🛡️', secret: true });
-    closeNightStep(narrate('sleep_guard', {}, 'Bảo Vệ đã chọn xong. Xin mời Bảo Vệ nhắm mắt lại.'), 'sleep_guard');
+    addLog(t ? `Bảo Vệ che chở ${describe(t)}.` : 'Bảo Vệ không che chở ai.', { icon: '🛡️', secret: true });
+    closeNightStep('sleep_guard');
   }
 
   function runWerewolfStep() {
     const wolves = aliveWolves();
     const na = state.nightActions;
+    const real = wolves.filter((w) => !w.isDemo);
     if (!na.wolfStartedAt) na.wolfStartedAt = Date.now();
-    if (wolves.some((w) => !w.isDemo)) evaluateWolfVotes();
-    const st = settingsOf();
-    const callTxt =
-      st.storyTheme === 'classic' && !st.dynamicEvents
-        ? 'Ma Sói ơi, hãy mở mắt dậy và chọn con mồi đêm nay!'
-        : narrate('call_werewolf', {}, 'Ma Sói ơi, hãy mở mắt dậy và chọn con mồi đêm nay!');
-    setBotSpeech(
-      callTxt,
-      () => {
-        if (wolves.length === 0) {
-          armStepTimer(() => finishWerewolfStep(null), fakeActDelay('werewolf'));
-        } else if (wolves.every((w) => w.isDemo)) {
-          const prey = state.players.filter((p) => p.alive && !isWolfRole(p.roleId));
-          const pick = prey[Math.floor(Math.random() * prey.length)];
-          armStepTimer(() => finishWerewolfStep(pick ? pick.id : null), fakeActDelay('werewolf'));
-        }
-      },
-      { promptKey: 'call_werewolf' }
-    );
-  }
-
-  function pickMajorityWolfTarget(lastTargetId) {
-    const { topIds } = wolfTally();
-    if (topIds.length) return topIds[Math.floor(Math.random() * topIds.length)];
-    return isValidPrey(lastTargetId) ? lastTargetId : null;
+    if (real.length) evaluateWolfVotes();
+    callRole('werewolf', real[0] || null, () => {
+      const prey = wolves.length ? shuffled(state.players.filter((p) => isValidPrey(p.id)))[0] : null;
+      finishWerewolfStep(prey ? prey.id : null);
+    });
   }
 
   function finishWerewolfStep(targetId, note) {
-    if (stepResolved || !state || state.phase !== 'NIGHT' || state.nightStep !== 'werewolf') return;
-    stepResolved = true;
-    clearHostTimers();
+    if (!claimStep('werewolf')) return;
     const na = state.nightActions;
     na.wolfTarget = targetId || null;
     na.wolfLock = null;
     const t = targetId ? byId(targetId) : null;
+    if (!t) na.curse = false;
     const votesText = Object.entries(na.wolfVotes || {})
       .filter(([wId]) => !(byId(wId) || {}).isDemo)
       .map(([wId, tId]) => `${(byId(wId) || {}).name || '?'} → ${(byId(tId) || {}).name || '?'}`)
       .join('; ');
     addLog(
       t
-        ? `Bầy Sói chốt cắn ${describe(t)}.${votesText ? ` Phiếu Sói: ${votesText}.` : ''}${note ? ` ${note}` : ''}`
-        : 'Bầy Sói không chọn được con mồi nào.',
-      { icon: '🐺', secret: true }
+        ? `Bầy Sói chốt ${na.curse ? 'NGUYỀN' : 'cắn'} ${describe(t)}.${votesText ? ` Phiếu Sói: ${votesText}.` : ''}${note ? ` ${note}` : ''}`
+        : 'Bầy Sói không cắn ai.',
+      { icon: na.curse ? '🩸' : '🐺', secret: true }
     );
-    closeNightStep(narrate('sleep_werewolf', {}, 'Ma Sói đã chọn xong con mồi. Xin mời Ma Sói nhắm mắt lại.'), 'sleep_werewolf');
+    closeNightStep('sleep_werewolf');
   }
 
-  // [H3-Bug] Sói Đầu Đàn luôn được gọi nếu có trong rolesConfig và giữ thời lượng cố định khi không thể nguyền
-  function runAlphaWolfStep() {
-    const aliveAlphas = state.players.filter((p) => p.alive && p.roleId === 'alpha_wolf');
-    const wolfTarget = state.nightActions.wolfTarget ? byId(state.nightActions.wolfTarget) : null;
-    const canAct = !state.alphaWolfConvertUsed && aliveAlphas.length > 0 && Boolean(wolfTarget);
-
-    if (canAct) {
-      aliveAlphas.forEach((alpha) => {
-        if (!alpha.isDemo) {
-          sendAlphaInfoTo(alpha, {
-            canConvert: true,
-            alreadyUsed: false,
-            targetId: wolfTarget.id,
-            targetName: wolfTarget.name,
-            victimId: wolfTarget.id,
-            victimName: wolfTarget.name
-          });
-        }
-      });
-    } else if (aliveAlphas.length > 0) {
-      aliveAlphas.forEach((alpha) => {
-        if (!alpha.isDemo) {
-          sendAlphaInfoTo(alpha, {
-            canConvert: false,
-            alreadyUsed: Boolean(state.alphaWolfConvertUsed),
-            targetId: null,
-            targetName: '',
-            victimId: null,
-            victimName: ''
-          });
-        }
-      });
-    }
-
-    const st = settingsOf();
-    const callTxt =
-      st.storyTheme === 'classic' && !st.dynamicEvents
-        ? 'Sói Đầu Đàn ơi, bạn có muốn dùng quyền Nguyền biến nạn nhân đêm nay thành Ma Sói không?'
-        : narrate(
-            'call_alpha_wolf',
-            {},
-            'Sói Đầu Đàn ơi, bạn có muốn dùng quyền Nguyền biến nạn nhân đêm nay thành Ma Sói không?'
-          );
-
-    setBotSpeech(
-      callTxt,
-      () => {
-        if (!canAct) {
-          armStepTimer(() => finishAlphaWolfStep(false), fakeActDelay('alpha_wolf'));
-        } else if (aliveAlphas.every((p) => p.isDemo)) {
-          armStepTimer(() => finishAlphaWolfStep(false), fakeActDelay('alpha_wolf'));
-        }
-      },
-      { promptKey: 'call_alpha_wolf' }
-    );
-  }
-
-  function finishAlphaWolfStep(convert) {
-    if (stepResolved || !state || state.phase !== 'NIGHT' || state.nightStep !== 'alpha_wolf') return;
-    stepResolved = true;
-    clearHostTimers();
-    const victim = state.nightActions.wolfTarget ? byId(state.nightActions.wolfTarget) : null;
-    if (convert && !state.alphaWolfConvertUsed && victim) {
-      state.nightActions.alphaConvert = true;
-      addLog(`Sói Đầu Đàn quyết định NGUYỀN ${describe(victim)}.`, { icon: '🩸', secret: true });
-    } else {
-      addLog('Sói Đầu Đàn không dùng quyền Nguyền đêm nay.', { icon: '🩸', secret: true });
-    }
-    closeNightStep(narrate('sleep_alpha_wolf', {}, 'Sói Đầu Đàn đã quyết định xong. Xin mời Sói Đầu Đàn nhắm mắt lại.'), 'sleep_alpha_wolf');
-  }
-
-  function runSeerStep() {
-    const aliveSeer = state.players.find((p) => p.alive && p.roleId === 'seer');
-    if (aliveSeer && !aliveSeer.isDemo) sendSeerResultTo(aliveSeer);
-    armSeerSafety();
-    const st = settingsOf();
-    const callTxt =
-      st.storyTheme === 'classic' && !st.dynamicEvents
-        ? 'Tiên Tri ơi, hãy mở mắt dậy và chọn một người để soi thân phận.'
-        : narrate('call_seer', {}, 'Tiên Tri ơi, hãy mở mắt dậy và chọn một người để soi thân phận.');
-    setBotSpeech(
-      callTxt,
-      () => {
-        if (!aliveSeer || aliveSeer.isDemo) {
-          armStepTimer(() => finishSeerStep(), fakeActDelay('seer'));
-        }
-      },
-      { promptKey: 'call_seer' }
-    );
-  }
-
-  function finishSeerStep() {
-    if (stepResolved || !state || state.phase !== 'NIGHT' || state.nightStep !== 'seer') return;
-    stepResolved = true;
-    clearHostTimers();
-    closeNightStep(narrate('sleep_seer', {}, 'Tiên Tri đã soi xong. Xin mời Tiên Tri nhắm mắt lại.'), 'sleep_seer');
-  }
-
-  // [G3] Thám Tử
-  function runDetectiveStep() {
-    const aliveDetective = state.players.find((p) => p.alive && p.roleId === 'detective');
-    if (aliveDetective && !aliveDetective.isDemo && state.nightActions.detectiveChecked) {
-      sendDetectiveResultTo(aliveDetective);
-    }
-    armDetectiveSafety();
-    const st = settingsOf();
-    const callTxt =
-      st.storyTheme === 'classic' && !st.dynamicEvents
-        ? 'Thám Tử ơi, hãy mở mắt dậy và chọn hai người để kiểm tra xem họ cùng phe hay khác phe.'
-        : narrate(
-            'call_detective',
-            {},
-            'Thám Tử ơi, hãy mở mắt dậy và chọn hai người để kiểm tra xem họ cùng phe hay khác phe.'
-          );
-    setBotSpeech(
-      callTxt,
-      () => {
-        if (!aliveDetective || aliveDetective.isDemo) {
-          armStepTimer(() => finishDetectiveStep(), fakeActDelay('detective'));
-        }
-      },
-      { promptKey: 'call_detective' }
-    );
-  }
-
-  function finishDetectiveStep() {
-    if (stepResolved || !state || state.phase !== 'NIGHT' || state.nightStep !== 'detective') return;
-    stepResolved = true;
-    clearHostTimers();
-    closeNightStep(narrate('sleep_detective', {}, 'Thám Tử đã kiểm tra xong. Xin mời Thám Tử nhắm mắt lại.'), 'sleep_detective');
-  }
-
-  function runWitchStep() {
-    try {
-      _win.AudioEngine?.playWitchPotion?.();
-    } catch (_) {}
-    const aliveWitch = state.players.find((p) => p.alive && p.roleId === 'witch');
-    if (aliveWitch && !aliveWitch.isDemo) {
-      sendWitchInfoTo(aliveWitch);
-    }
-    const st = settingsOf();
-    const callTxt =
-      st.storyTheme === 'classic' && !st.dynamicEvents
-        ? 'Phù Thủy ơi, hãy mở mắt dậy để sử dụng bình thuốc của mình.'
-        : narrate('call_witch', {}, 'Phù Thủy ơi, hãy mở mắt dậy để sử dụng bình thuốc của mình.');
-    setBotSpeech(
-      callTxt,
-      () => {
-        if (!aliveWitch || aliveWitch.isDemo) {
-          armStepTimer(() => finishWitchStep(false, null), fakeActDelay('witch'));
-        }
-      },
-      { promptKey: 'call_witch' }
-    );
-  }
-
-  function finishWitchStep(useSave, poisonTargetId) {
-    if (stepResolved || !state || state.phase !== 'NIGHT' || state.nightStep !== 'witch') return;
-    stepResolved = true;
-    clearHostTimers();
-    let didSave = false;
-    let didPoison = false;
-    if (useSave && state.witchPotions.save && !state.nightActions.alphaConvert) {
-      state.nightActions.witchSave = true;
-      state.witchPotions.save = false;
-      didSave = true;
-      const v = state.nightActions.wolfTarget ? byId(state.nightActions.wolfTarget) : null;
-      addLog(`Phù Thủy dùng Bình Cứu${v ? ` cứu ${describe(v)}` : ' (không có nạn nhân)'}.`, { icon: '💚', secret: true });
-    }
-    if (poisonTargetId && state.witchPotions.poison) {
-      state.nightActions.witchPoisonTarget = poisonTargetId;
-      state.witchPotions.poison = false;
-      didPoison = true;
-      addLog(`Phù Thủy dùng Bình Độc lên ${describe(byId(poisonTargetId))}.`, { icon: '☠️', secret: true });
-    }
-    state.witchState = {
-      saveUsed: !state.witchPotions.save,
-      poisonUsed: !state.witchPotions.poison
-    };
-    syncPlayerFlags();
-    if (!didSave && !didPoison) addLog('Phù Thủy không dùng bình nào đêm nay.', { icon: '🧪', secret: true });
-
-    try {
-      if (didSave && didPoison) {
-        _win.AudioEngine?.playWitchSave?.();
-        setTimeout(() => {
-          try {
-            _win.AudioEngine?.playWitchPoison?.();
-          } catch (_) {}
-        }, 600);
-      } else if (didSave) {
-        _win.AudioEngine?.playWitchSave?.();
-      } else if (didPoison) {
-        _win.AudioEngine?.playWitchPoison?.();
-      }
-    } catch (_) {}
-
-    closeNightStep(narrate('sleep_witch', {}, 'Phù Thủy đã hành động xong. Xin mời Phù Thủy nhắm mắt lại.'), 'sleep_witch');
-  }
-
-  // [G3] Pháp Sư Câm
-  function runSpellcasterStep() {
-    const aliveSC = state.players.find((p) => p.alive && p.roleId === 'spellcaster');
-    const st = settingsOf();
-    const callTxt =
-      st.storyTheme === 'classic' && !st.dynamicEvents
-        ? 'Pháp Sư Câm ơi, hãy thức dậy chọn một người bị khóa miệng vào ngày mai.'
-        : narrate('call_spellcaster', {}, 'Pháp Sư Câm ơi, hãy thức dậy chọn một người bị khóa miệng vào ngày mai.');
-    setBotSpeech(
-      callTxt,
-      () => {
-        if (!aliveSC) {
-          armStepTimer(() => finishSpellcasterStep(null), fakeActDelay('spellcaster'));
-        } else if (aliveSC.isDemo) {
-          const candidates = state.players.filter((p) => p.alive && p.id !== state.lastSilencedId);
-          const pick = candidates[Math.floor(Math.random() * candidates.length)];
-          armStepTimer(() => finishSpellcasterStep(pick ? pick.id : null), fakeActDelay('spellcaster'));
-        }
-      },
-      { promptKey: 'call_spellcaster' }
-    );
-  }
-
-  function finishSpellcasterStep(targetId) {
-    if (stepResolved || !state || state.phase !== 'NIGHT' || state.nightStep !== 'spellcaster') return;
-    stepResolved = true;
-    clearHostTimers();
-    state.nightActions.spellcasterTarget = targetId || null;
-    const t = targetId ? byId(targetId) : null;
-    addLog(
-      t ? `Pháp Sư Câm chọn khóa miệng ${describe(t)} vào ngày mai.` : 'Pháp Sư Câm không khóa miệng ai.',
-      { icon: '🤐', secret: true }
-    );
-    closeNightStep(narrate('sleep_spellcaster', {}, 'Pháp Sư Câm đã chọn xong. Xin mời Pháp Sư Câm nhắm mắt lại.'), 'sleep_spellcaster');
+  function killerTargets(killer) {
+    const loverId = rules().partnerOf(state.lovers, killer.id); // đâm người yêu là tự sát nên không cho chọn
+    return state.players.filter((p) => p.alive && p.id !== killer.id && p.id !== loverId);
   }
 
   function runSerialKillerStep() {
-    const aliveSK = state.players.find((p) => p.alive && p.roleId === 'serial_killer');
-    const st = settingsOf();
-    const callTxt =
-      st.storyTheme === 'classic' && !st.dynamicEvents
-        ? 'Sát Nhân Độc Hành ơi, hãy mở mắt dậy và chọn 1 mục tiêu để ám sát đêm nay.'
-        : narrate(
-            'call_serial_killer',
-            {},
-            'Sát Nhân Độc Hành ơi, hãy mở mắt dậy và chọn 1 mục tiêu để ám sát đêm nay.'
-          );
-    setBotSpeech(
-      callTxt,
-      () => {
-        if (!aliveSK) {
-          armStepTimer(() => finishSerialKillerStep(null), fakeActDelay('serial_killer'));
-        } else if (aliveSK.isDemo) {
-          const candidates = state.players.filter((p) => p.alive && p.id !== aliveSK.id);
-          const pick = candidates[Math.floor(Math.random() * candidates.length)];
-          armStepTimer(() => finishSerialKillerStep(pick ? pick.id : null), fakeActDelay('serial_killer'));
-        }
-      },
-      { promptKey: 'call_serial_killer' }
-    );
+    const killer = aliveWithRole('serial_killer');
+    callRole('serial_killer', killer, () => {
+      const pick = killer ? shuffled(killerTargets(killer))[0] : null;
+      finishSerialKillerStep(pick ? pick.id : null);
+    });
   }
 
   function finishSerialKillerStep(targetId) {
-    if (stepResolved || !state || state.phase !== 'NIGHT' || state.nightStep !== 'serial_killer') return;
-    stepResolved = true;
-    clearHostTimers();
+    if (!claimStep('serial_killer')) return;
     state.nightActions.serialKillerTarget = targetId || null;
     const t = targetId ? byId(targetId) : null;
-    addLog(t ? `Sát Nhân chọn ám sát ${describe(t)}.` : 'Sát Nhân không ám sát ai.', { icon: '🗡️', secret: true });
-    closeNightStep(narrate('sleep_serial_killer', {}, 'Sát Nhân đã chọn xong mục tiêu. Xin mời Sát Nhân nhắm mắt lại.'), 'sleep_serial_killer');
+    addLog(t ? `Sát Nhân đâm ${describe(t)}.` : 'Sát Nhân không đâm ai.', { icon: '🗡️', secret: true });
+    closeNightStep('sleep_serial_killer');
   }
 
+  function runWitchStep() {
+    const witch = aliveWithRole('witch');
+    if (witch) sendWitchInfoTo(witch);
+    callRole('witch', witch, () => finishWitchStep(null, null));
+  }
+
+  function finishWitchStep(saveTargetId, poisonTargetId) {
+    if (!claimStep('witch')) return;
+    const na = state.nightActions;
+    const saved =
+      saveTargetId &&
+      state.witchPotions.save &&
+      rules()
+        .previewAttacks(nightRuleContext())
+        .dying.some((d) => d.id === saveTargetId);
+    if (saved) {
+      na.witchSaveTarget = saveTargetId;
+      state.witchPotions.save = false;
+      addLog(`Phù Thủy dùng Bình Cứu cứu ${describe(byId(saveTargetId))}.`, { icon: '💚', secret: true });
+    }
+    const poisoned = poisonTargetId && state.witchPotions.poison ? byId(poisonTargetId) : null;
+    if (poisoned) {
+      na.witchPoisonTarget = poisoned.id;
+      state.witchPotions.poison = false;
+      addLog(`Phù Thủy dùng Bình Độc lên ${describe(poisoned)}.`, { icon: '☠️', secret: true });
+    }
+    syncPlayerFlags();
+    if (!saved && !poisoned) addLog('Phù Thủy không dùng bình nào.', { icon: '🧪', secret: true });
+    // Cố ý không phát tiếng bình thuốc ở loa chung: cả làng nghe được là lộ Phù Thủy vừa cứu hay vừa giết.
+    closeNightStep('sleep_witch');
+  }
+
+  function runSeerStep() {
+    const seer = aliveWithRole('seer');
+    if (seer) sendSeerResultTo(seer);
+    armSeerSafety();
+    callRole('seer', seer, () => finishSeerStep());
+  }
+
+  function finishSeerStep() {
+    if (!claimStep('seer')) return;
+    closeNightStep('sleep_seer');
+  }
+
+  function runDetectiveStep() {
+    const detective = aliveWithRole('detective');
+    if (detective) sendDetectiveResultTo(detective);
+    armDetectiveSafety();
+    callRole('detective', detective, () => finishDetectiveStep());
+  }
+
+  function finishDetectiveStep() {
+    if (!claimStep('detective')) return;
+    closeNightStep('sleep_detective');
+  }
+
+  function runSpellcasterStep() {
+    const caster = aliveWithRole('spellcaster');
+    callRole('spellcaster', caster, () => {
+      const pick = caster ? shuffled(state.players.filter((p) => p.alive && p.id !== state.lastSilencedId))[0] : null;
+      finishSpellcasterStep(pick ? pick.id : null);
+    });
+  }
+
+  function finishSpellcasterStep(targetId) {
+    if (!claimStep('spellcaster')) return;
+    state.nightActions.spellcasterTarget = targetId || null;
+    const t = targetId ? byId(targetId) : null;
+    addLog(t ? `Pháp Sư Câm khóa miệng ${describe(t)}.` : 'Pháp Sư Câm không khóa miệng ai.', {
+      icon: '🤐',
+      secret: true
+    });
+    closeNightStep('sleep_spellcaster');
+  }
+
+  // Quản Trò bấm bỏ qua: vai đó xem như không hành động
   function skipNightStep() {
     if (!isHost || !state || state.phase !== 'NIGHT' || !state.flow || state.flow.key !== 'night_step') return;
+    if (state.isPaused) return;
     skipStepFloorOnce = true;
     if (state.nightStep === 'cupid') finishCupidStep([]);
+    else if (state.nightStep === 'card_check') finishCardCheck();
     else if (state.nightStep === 'guard') finishGuardStep(null);
     else if (state.nightStep === 'werewolf') {
-      const prey = state.players.find((p) => p.alive && !isWolfRole(p.roleId));
-      finishWerewolfStep(pickMajorityWolfTarget(prey ? prey.id : null));
-    } else if (state.nightStep === 'alpha_wolf') finishAlphaWolfStep(false);
+      // Sói đã chọn dở thì lấy theo đa số, chưa ai chọn thì đêm nay không cắn ai
+      finishWerewolfStep(shuffled(wolfTally().topIds)[0] || null);
+    } else if (state.nightStep === 'serial_killer') finishSerialKillerStep(null);
+    else if (state.nightStep === 'witch') finishWitchStep(null, null);
     else if (state.nightStep === 'seer') finishSeerStep();
     else if (state.nightStep === 'detective') finishDetectiveStep();
-    else if (state.nightStep === 'witch') finishWitchStep(false, null);
     else if (state.nightStep === 'spellcaster') finishSpellcasterStep(null);
-    else if (state.nightStep === 'serial_killer') finishSerialKillerStep(null);
   }
 
   function handleHostNightOrHunterAction(senderId, payload) {
@@ -2706,10 +3047,12 @@
 
     if (state.phase === 'NIGHT') {
       if (!state.flow || state.flow.key !== 'night_step') return;
+      if (payload.tag && payload.tag !== stepTag().tag) return; // gói tin của lượt cũ tới muộn
 
       if (state.nightStep === 'cupid' && actionStep === 'cupid' && player.alive && player.roleId === 'cupid') {
         const list = Array.isArray(payload.targetIds) ? payload.targetIds : [];
         if (list.length !== 2 || list[0] === list[1]) return;
+        if (!list.every((id) => state.players.some((p) => p.id === id && p.alive))) return;
         finishCupidStep(list);
         return;
       }
@@ -2725,8 +3068,15 @@
       }
 
       if (state.nightStep === 'werewolf' && actionStep === 'werewolf' && player.alive && isWolfRole(player.roleId)) {
-        const prey = state.players.find((p) => p.id === payload.targetId && p.alive && !isWolfRole(p.roleId));
-        if (!prey) return;
+        if (typeof payload.curse === 'boolean' && !payload.targetId) {
+          setWolfCurse(player, payload.curse);
+          return;
+        }
+        const prey = isValidPrey(payload.targetId) ? byId(payload.targetId) : null;
+        if (!prey) {
+          sendWolfSync(player);
+          return;
+        }
         if (state.nightActions.wolfVotes[senderId] === prey.id) {
           sendWolfSync(player);
           return;
@@ -2736,33 +3086,25 @@
         return;
       }
 
-      if (
-        state.nightStep === 'alpha_wolf' &&
-        actionStep === 'alpha_wolf' &&
-        player.alive &&
-        player.roleId === 'alpha_wolf'
-      ) {
-        if (state.alphaWolfConvertUsed || !state.nightActions.wolfTarget) return;
-        finishAlphaWolfStep(Boolean(payload.convert));
-        return;
-      }
-
       if (state.nightStep === 'seer' && actionStep === 'seer' && player.alive && player.roleId === 'seer') {
         if ((payload.action === 'inspect' || (!payload.done && payload.targetId)) && payload.targetId) {
-          if (state.nightActions.seerInspected) return;
-          if (!Array.isArray(state.seerHistory)) state.seerHistory = [];
-          if (state.seerHistory.includes(payload.targetId)) return;
+          if (state.nightActions.seerInspected) {
+            sendSeerResultTo(player); // bấm lại vì chưa thấy kết quả
+            return;
+          }
           const target = state.players.find((p) => p.id === payload.targetId && p.alive && p.id !== senderId);
           if (target) {
             state.nightActions.seerInspected = true;
             state.nightActions.seerResultAt = Date.now();
             state.nightActions.seerTarget = target.id;
-            state.seerHistory.push(target.id);
-            addLog(
-              `Tiên Tri ${player.name} soi ${describe(target)}: ${isWolfRole(target.roleId) ? 'thuộc phe Ma Sói' : 'thuộc phe Dân Làng'}.`,
-              { icon: '🔮', secret: true }
-            );
-            syncStateToClients();
+            const isWolf = isWolfRole(target.roleId);
+            state.seerLog.push({ night: state.nightNumber, targetId: target.id, isWolf });
+            addLog(`Tiên Tri ${player.name} soi ${describe(target)}: ${isWolf ? 'LÀ SÓI' : 'không phải Sói'}.`, {
+              icon: '🔮',
+              secret: true
+            });
+            persistHost();
+            sendSecretToPlayer(player);
             sendSeerResultTo(player);
             armSeerSafety();
           }
@@ -2782,7 +3124,10 @@
           finishDetectiveStep();
           return;
         }
-        if (state.nightActions.detectiveChecked) return;
+        if (state.nightActions.detectiveChecked) {
+          sendDetectiveResultTo(player);
+          return;
+        }
         const t1 = payload.target1Id || (Array.isArray(payload.targetIds) ? payload.targetIds[0] : null);
         const t2 = payload.target2Id || (Array.isArray(payload.targetIds) ? payload.targetIds[1] : null);
         if (!t1 || !t2 || t1 === t2 || t1 === senderId || t2 === senderId) return;
@@ -2803,26 +3148,30 @@
           target2: p2.name,
           sameTeam
         };
+        state.detectiveLog.push({ night: state.nightNumber, aId: p1.id, bId: p2.id, same: sameTeam });
         addLog(
           `Thám Tử ${player.name} đối chiếu ${describe(p1)} và ${describe(p2)}: ${sameTeam ? 'CÙNG PHE' : 'KHÁC PHE'}.`,
           { icon: '🕵️‍♂️', secret: true }
         );
-        syncStateToClients();
+        persistHost();
+        sendSecretToPlayer(player);
         sendDetectiveResultTo(player);
         armDetectiveSafety();
         return;
       }
 
       if (state.nightStep === 'witch' && actionStep === 'witch' && player.alive && player.roleId === 'witch') {
-        const wantSave = Boolean(payload.useSave);
-        let poisonId = payload.poisonTargetId || null;
+        const na = state.nightActions;
+        const saveId = payload.saveTargetId || null;
+        const poisonId = payload.poisonTargetId || null;
+        const dying = rules().previewAttacks(nightRuleContext()).dying;
+        if (saveId && !(state.witchPotions.save && dying.some((d) => d.id === saveId))) return;
         if (poisonId) {
-          const validPoison = state.players.find((p) => p.id === poisonId && p.alive && p.id !== senderId);
-          if (!validPoison || (wantSave && poisonId === state.nightActions.wolfTarget)) {
-            poisonId = null;
-          }
+          const okPoison = state.players.some((p) => p.id === poisonId && p.alive && p.id !== senderId);
+          if (!state.witchPotions.poison || !okPoison || poisonId === saveId) return;
         }
-        finishWitchStep(wantSave, poisonId);
+        if (na.witchSaveTarget || na.witchPoisonTarget) return;
+        finishWitchStep(saveId, poisonId);
         return;
       }
 
@@ -2853,8 +3202,9 @@
         player.alive &&
         player.roleId === 'serial_killer'
       ) {
-        const target = state.players.find((p) => p.id === payload.targetId && p.alive && p.id !== senderId);
-        finishSerialKillerStep(target ? target.id : null);
+        const wanted = payload.targetId || null;
+        if (wanted && !killerTargets(player).some((p) => p.id === wanted)) return;
+        finishSerialKillerStep(wanted);
         return;
       }
     }
@@ -2892,29 +3242,24 @@
       const p = byId(id);
       if (p && p.alive) kill(p, cause);
     });
-    if (!ctx.noChain && Array.isArray(state.lovers) && state.lovers.length === 2) {
-      const pA = byId(state.lovers[0]);
-      const pB = byId(state.lovers[1]);
-      if (pA && pB) {
-        let pair = null;
-        if (!pA.alive && pB.alive) pair = { partner: pB, diedFor: pA };
-        else if (!pB.alive && pA.alive) pair = { partner: pA, diedFor: pB };
-        if (pair) {
+    if (!ctx.noChain) {
+      rules()
+        .chainDeaths(state.players, state.lovers, dead.map((p) => p.id))
+        .forEach((c) => {
+          const pair = { partner: byId(c.id), diedFor: byId(c.diedFor) };
           kill(pair.partner, 'lover');
           chain.push(pair);
-          addLog(`${pair.partner.name} chết theo người yêu ${pair.diedFor.name} vì tình!`, {
-            icon: '💔',
-            phase: phase === 'night' ? 'night' : 'day'
-          });
-        }
-      }
+          if (!ctx.quiet) {
+            addLog(`${pair.partner.name} chết theo người yêu ${pair.diedFor.name}.`, { icon: '💔', phase: 'day' });
+          }
+        });
     }
     return { dead, chain };
   }
 
   function chainText(chain) {
     return chain.length > 0
-      ? ` ${chain.map((d) => `${d.partner.name} chết theo người yêu ${d.diedFor.name}!`).join(' ')}`
+      ? ` ${chain.map((d) => `${deadLabel(d.partner)} chết theo người yêu ${d.diedFor.name}!`).join(' ')}`
       : '';
   }
 
@@ -2924,256 +3269,161 @@
     return { id: entry.id, role: entry.role === 'avenger' ? 'avenger' : 'hunter' };
   }
 
+  // Xếp hàng chờ trả thù. Pha chỉ đổi sang HUNTER_REVENGE khi Bot gọi tới tên, xem triggerHunterPrompt.
   function setupRevengeQueue(entries, nextAfter) {
     const normalized = (entries || []).map(normalizeRevengeEntry).filter(Boolean);
     if (!normalized.length) return;
     state.hunterQueue = normalized.slice(1);
     state.pendingHunterId = normalized[0].id;
     state.pendingRevengeRole = normalized[0].role;
-    state.avengerPending = state.pendingRevengeRole === 'avenger' ? normalized[0].id : null;
     state.pendingHunterNext = nextAfter;
-    state.phase = 'HUNTER_REVENGE';
   }
 
-  function setupHunters(hunters, next) {
-    setupRevengeQueue(
-      (hunters || []).map((h) => ({ id: typeof h === 'string' ? h : h.id, role: 'hunter' })),
-      next
-    );
+  // Tên kèm vai nếu ván bật "Lật vai khi chết"
+  function deadLabel(p) {
+    return settingsOf().revealOnDeath ? `${p.name} (${roleNameOf(p)})` : p.name;
   }
 
   function resolveNightAndStartDay() {
     clearHostTimers();
-    const { guardTarget, wolfTarget, alphaConvert, witchSave, witchPoisonTarget, serialKillerTarget, spellcasterTarget } =
-      state.nightActions;
+    const na = state.nightActions;
+    const result = rules().resolveNight(nightRuleContext());
 
-    const kills = [];
-    let elderSurvivedHint = false;
-    let convertedWolfId = null;
-
-    if (alphaConvert && wolfTarget && wolfTarget !== guardTarget) {
-      const converted = state.players.find((p) => p.id === wolfTarget && p.alive);
-      if (converted) {
-        const before = roleNameOf(converted);
-        converted.roleId = 'werewolf';
-        converted.convertedReason = 'alpha';
-        state.alphaWolfConvertUsed = true;
-        state.alphaWolfState = { curseUsed: true };
-        convertedWolfId = converted.id;
-        addLog(`Sói Đầu Đàn nguyền hóa thành công ${converted.name} (${before}) thành Ma Sói!`, {
-          icon: '🩸',
-          secret: true
-        });
-        const loverSet = new Set(Array.isArray(state.lovers) && state.lovers.includes(converted.id) ? state.lovers : []);
-        state.players.forEach((p) => {
-          if (p.id === converted.id || isWolfRole(p.roleId) || loverSet.has(p.id)) {
-            sendSecretToPlayer(p);
-          }
-        });
-      }
-    } else if (wolfTarget) {
-      const victim = byId(wolfTarget);
-      if (alphaConvert) {
-        addLog(`Lời nguyền thất bại: ${victim ? victim.name : '?'} được Bảo Vệ che chở.`, { icon: '🩸', secret: true });
-      }
-      if (wolfTarget === guardTarget) {
-        addLog(`${victim ? describe(victim) : '?'} bị Sói cắn nhưng được Bảo Vệ che chở nên sống sót.`, {
-          icon: '🛡️',
-          secret: true
-        });
-      } else if (witchSave) {
-        addLog(`${victim ? describe(victim) : '?'} bị Sói cắn nhưng được Phù Thủy cứu sống.`, {
-          icon: '💚',
-          secret: true
-        });
-      } else if (victim && victim.alive && victim.roleId === 'cursed_villager') {
-        // [G3] Bán Sói bị Sói cắn -> không chết, thức tỉnh thành Ma Sói
-        victim.roleId = 'werewolf';
-        victim.convertedReason = 'cursed';
-        convertedWolfId = victim.id;
-        addLog(`🐺 ${victim.name} (Bán Sói) bị Ma Sói cắn nhưng không chết — đã thức tỉnh thành Ma Sói!`, {
-          icon: '🌘',
-          secret: true
-        });
-        sendSecretToPlayer(victim, { converted: true, convertedReason: 'cursed' });
-        const loverSet = new Set(Array.isArray(state.lovers) && state.lovers.includes(victim.id) ? state.lovers : []);
-        state.players.forEach((p) => {
-          if ((p.id !== victim.id && isWolfRole(p.roleId)) || (p.id !== victim.id && loverSet.has(p.id))) {
-            sendSecretToPlayer(p);
-          }
-        });
-      } else if (victim && victim.alive && victim.roleId === 'elder' && (state.elderLivesMap[victim.id] || 0) > 1) {
-        state.elderLivesMap[victim.id] = 1;
-        elderSurvivedHint = true;
-        addLog(`Già Làng ${victim.name} bị Sói cắn nhưng nhờ lớp giáp đầu tiên vẫn bình an!`, {
-          icon: '🧓',
-          secret: true
-        });
-      } else {
-        kills.push({ id: wolfTarget, cause: 'wolf' });
-      }
+    // ----- Ghi lại những gì đã xảy ra (chỉ hiện khi ván kết thúc) -----
+    result.blocked.forEach((b) => {
+      const who = describe(byId(b.id));
+      const what = b.attack === 'wolf' ? 'bị Sói cắn' : 'bị Sát Nhân đâm';
+      const why = b.by === 'guard' ? 'được Bảo Vệ che chở' : 'Sát Nhân không chết vì Sói cắn';
+      addLog(`${who} ${what} nhưng sống sót: ${why}.`, { icon: '🛡️', secret: true });
+    });
+    if (result.savedId) {
+      addLog(`${describe(byId(result.savedId))} đáng lẽ chết nhưng được Phù Thủy cứu sống.`, { icon: '💚', secret: true });
+    }
+    result.armorBroken.forEach((id) => {
+      state.elderLivesMap[id] = 1;
+      addLog(`Già Làng ${(byId(id) || {}).name} bị Sói cắn, vỡ giáp nhưng vẫn sống.`, { icon: '🧓', secret: true });
+    });
+    const curseFailed = Boolean(na.curse && na.wolfTarget && !result.curseSpent);
+    if (curseFailed) {
+      addLog('Lời nguyền của Sói Đầu Đàn không thành nên quyền Nguyền vẫn còn.', { icon: '🩸', secret: true });
     }
 
-    if (witchPoisonTarget) kills.push({ id: witchPoisonTarget, cause: 'poison' });
-    if (serialKillerTarget) {
-      if (serialKillerTarget !== guardTarget) {
-        kills.push({ id: serialKillerTarget, cause: 'serial_killer' });
-      } else {
-        addLog(`Sát Nhân ám sát ${describe(byId(serialKillerTarget))} nhưng được Bảo Vệ che chở.`, {
-          icon: '🛡️',
-          secret: true
-        });
-      }
-    }
-
-    state.nightVictims = {
-      wolfTargetId: wolfTarget || null,
-      witchSaveTargetId: witchSave ? wolfTarget || null : null,
-      witchPoisonTargetId: witchPoisonTarget || null,
-      serialKillerTargetId: serialKillerTarget || null,
-      convertedWolfId
-    };
-
-    const { dead: deadPlayers, chain: loverDeaths } = killPlayers(kills, { phase: 'night' });
+    // ----- Người chết, rồi mới tới người hóa Sói -----
+    const { dead: deadPlayers, chain: loverDeaths } = killPlayers(
+      result.deaths.filter((d) => d.cause !== 'lover'),
+      { phase: 'night', quiet: true }
+    );
     deadPlayers.forEach((p) => {
       const cause = state.deaths[p.id].cause;
       if (CAUSE_TEXT[cause]) addLog(`${describe(p)} ${CAUSE_TEXT[cause]} và chết trong đêm.`, { icon: '💀', secret: true });
     });
+    // Thợ Săn xét theo vai lúc chết, trước khi có ai hóa Sói
+    const hunters = deadPlayers.filter((p) => p.roleId === 'hunter');
+    result.conversions.forEach(convertToWolf);
+    if (result.curseSpent) state.alphaWolfConvertUsed = true;
+    state.privateNews = buildDawnNews(result, curseFailed);
 
-    if (deadPlayers.length === 0) {
-      state.peacefulStreak = (state.peacefulStreak || 0) + 1;
-    } else {
-      state.peacefulStreak = 0;
-    }
+    state.nightVictims = {
+      wolfTargetId: na.wolfTarget || null,
+      witchSaveTargetId: result.savedId,
+      witchPoisonTargetId: na.witchPoisonTarget || null,
+      serialKillerTargetId: na.serialKillerTarget || null,
+      convertedWolfId: result.conversions[0] ? result.conversions[0].id : null
+    };
+    state.peacefulStreak = deadPlayers.length === 0 ? (state.peacefulStreak || 0) + 1 : 0;
 
-    // [G3] Pháp Sư Câm khóa miệng lúc bình minh
-    const scTarget = spellcasterTarget ? byId(spellcasterTarget) : null;
-    if (scTarget && scTarget.alive) {
-      state.silencedId = scTarget.id;
-      state.lastSilencedId = scTarget.id;
-      addLog(`🔇 ${scTarget.name} bị Pháp Sư Câm khóa miệng — hôm nay không được lên tiếng!`, {
-        icon: '🤐',
-        phase: 'day'
-      });
-    } else {
-      state.silencedId = null;
+    // ----- Khóa miệng: tính theo người được chọn đêm nay, kể cả khi người đó đã chết -----
+    const silenced = na.spellcasterTarget ? byId(na.spellcasterTarget) : null;
+    state.lastSilencedId = na.spellcasterTarget || null;
+    state.silencedId = silenced && silenced.alive ? silenced.id : null;
+    if (state.silencedId) {
+      addLog(`${silenced.name} bị Pháp Sư Câm khóa miệng hôm nay.`, { icon: '🤐', phase: 'day' });
     }
     syncPlayerFlags();
 
     try {
       _win.AudioEngine?.playRoosterDawn?.();
-      if (deadPlayers.length > 0) {
-        _win.SceneFX?.flash?.('rgba(244, 63, 94, 0.2)');
-        setTimeout(() => {
-          try {
-            _win.AudioEngine?.playDeath?.();
-          } catch (_) {}
-        }, 260);
-      }
     } catch (_) {}
 
-    const st = settingsOf();
+    // ----- Lời báo sáng -----
     const aliveCount = state.players.filter((p) => p.alive).length;
-    const loverExtra = chainText(loverDeaths).trimEnd();
-    const loverNames = loverDeaths.length > 0 ? joinNames([loverDeaths[0].partner.name, loverDeaths[0].diedFor.name]) : '';
-
-    let announcement = '';
+    const data = { promptKey: 'morning_peaceful' };
     if (deadPlayers.length === 0) {
-      if (st.storyTheme === 'classic' && !st.dynamicEvents) {
-        announcement = 'Trời sáng rồi, xin mời mọi người mở mắt ra! Đêm qua là một đêm bình yên, không có ai thiệt mạng.';
-      } else {
-        announcement = narrate(
-          'morning_peaceful',
-          { aliveCount, peacefulStreak: state.peacefulStreak, round: state.nightNumber },
-          'Trời sáng rồi, xin mời mọi người mở mắt ra! Đêm qua là một đêm bình yên, không có ai thiệt mạng.'
-        );
-      }
-      state.lastDawnSummary = elderSurvivedHint
-        ? '☀️ Đêm qua bình yên (Có người vừa thoát chết trong gang tấc!).'
-        : '☀️ Đêm qua bình yên — Không có ai thiệt mạng.';
-      addLog('Đêm qua bình yên, không ai thiệt mạng.', { icon: '☀️', phase: 'day' });
+      data.text = narrate('morning_peaceful', {
+        aliveCount,
+        peacefulStreak: state.peacefulStreak,
+        round: state.nightNumber
+      });
+      state.lastDawnSummary = '☀️ Đêm qua bình yên, không ai chết.';
+      addLog('Đêm qua bình yên, không ai chết.', { icon: '☀️', phase: 'day' });
     } else {
-      const deadNamesArr = deadPlayers.map((p) => p.name);
-      const names = deadNamesArr.join(', ');
-      if (st.storyTheme === 'classic' && !st.dynamicEvents) {
-        announcement = `Trời sáng rồi, xin mời mọi người mở mắt ra! Đêm qua có ${deadPlayers.length} người đã thiệt mạng, đó là: ${names}!${loverExtra ? ` Trong đó ${loverExtra}` : ''}`;
-      } else {
-        announcement = narrate(
-          'morning_deaths',
-          {
-            deadNames: deadNamesArr,
-            names,
-            deadCount: deadPlayers.length,
-            aliveCount,
-            round: state.nightNumber,
-            loverSuicide: loverDeaths.length > 0,
-            loverNames
-          },
-          `Trời sáng rồi, xin mời mọi người mở mắt ra! Đêm qua có ${deadPlayers.length} người đã thiệt mạng, đó là: ${names}!${loverExtra ? ` Trong đó ${loverExtra}` : ''}`
-        );
-      }
-      state.lastDawnSummary = `💀 Đêm qua có ${deadPlayers.length} người thiệt mạng: ${names}.${loverExtra ? ` ${loverExtra}` : ''}`;
-      addLog(`Đêm qua ${deadPlayers.length} người thiệt mạng: ${names}.`, { icon: '💀', phase: 'day' });
+      const names = deadPlayers.map(deadLabel).join(', ');
+      const chainMsg = chainText(loverDeaths);
+      const st = settingsOf();
+      const coupleOnly = loverDeaths.length > 0 && deadPlayers.length === 2;
+      state.unrevealed = deadPlayers.map((p) => p.id);
+      state.lastDawnSummary = '';
+      data.promptKey = 'morning_deaths_intro';
+      data.teaser = 'Trời đã sáng, đêm qua ngôi làng đã xảy ra biến cố đau thương. Người thiệt mạng là...';
+      data.text = `${narrate('morning_deaths', {
+        deadNames: deadPlayers.map(deadLabel),
+        names,
+        deadCount: deadPlayers.length,
+        aliveCount,
+        round: state.nightNumber,
+        // Câu riêng cho cặp đôi chỉ nêu tên 2 người, có thêm người khác chết thì dùng câu liệt kê đủ
+        loverSuicide: coupleOnly,
+        loverNames: loverDeaths.length ? joinNames([loverDeaths[0].partner.name, loverDeaths[0].diedFor.name]) : ''
+      })}${st.dynamicEvents && coupleOnly ? '' : chainMsg}`;
+      data.summary = `💀 Đêm qua ${deadPlayers.length} người chết: ${names}.${chainMsg}`;
+      data.logs = [{ icon: '💀', text: `Đêm qua ${deadPlayers.length} người chết: ${names}.${chainMsg}` }];
     }
 
-    const dawnFollowUpKeys = [];
-    if (scTarget && scTarget.alive) {
-      const silencedMsg = narrate(
-        'dawn_silenced_addendum',
-        { name: scTarget.name, silencedName: scTarget.name },
-        `Chú ý! Hôm nay ${scTarget.name} đã bị Pháp Sư Câm khóa miệng, tuyệt đối không được nói chuyện hay ra dấu!`
-      );
-      if (silencedMsg) announcement += ` ${silencedMsg}`;
-      state.lastDawnSummary += ` 🤐 ${scTarget.name} bị khóa miệng hôm nay.`;
-      dawnFollowUpKeys.push('night_silenced');
-    }
-
-    if (state.nightNumber === 1 && (state.rolesConfig.cupid || 0) > 0 && (state.lovers || []).length === 2) {
-      announcement +=
-        ' Đêm qua Thần Tình Yêu đã se duyên cho một cặp đôi. Mọi người hãy giữ thẻ bài để kiểm tra xem mình có được se duyên không nhé!';
-      dawnFollowUpKeys.push('cupid_paired_notice');
-    }
-
-    const hunters = deadPlayers.filter((p) => p.roleId === 'hunter');
     resetDayVoteState();
     state.stepWatch = null;
     state._nightDeadNames = deadPlayers.map((p) => p.name);
     state._nightLastWordsDone = false;
     voteAllAnnounced = false;
-    if (hunters.length > 0) {
-      setupHunters(hunters, 'DAY');
-    } else {
-      state.phase = 'DAY';
-    }
-    const dawnPromptKey = deadPlayers.length === 0 ? 'morning_peaceful' : 'morning_deaths_intro';
-    const dawnDramatic = deadPlayers.length > 0;
-    setFlow('dawn', {
-      announcement,
-      promptKey: dawnPromptKey,
-      followUpKeys: dawnFollowUpKeys,
-      dramaticReveal: dawnDramatic
-    });
+    state.phase = 'DAY';
+    setupRevengeQueue(hunters.map((p) => ({ id: p.id, role: 'hunter' })), 'DAY');
+    setFlow('dawn', data);
     hooks.renderHost?.();
-    setBotSpeech(announcement, afterDawnAnnouncement, {
-      promptKey: dawnPromptKey,
-      followUpKeys: dawnFollowUpKeys,
-      dramaticReveal: dawnDramatic
-    });
+    speakDawn(data);
+  }
+
+  function speakDawn(data) {
+    if (data.teaser) speakWithReveal(data, afterDawnAnnouncement);
+    else {
+      sendAllSecrets();
+      setBotSpeech(data.text, afterDawnAnnouncement, { promptKey: data.promptKey });
+    }
   }
 
   function afterDawnAnnouncement() {
     if (!state) return;
-    if (state.phase === 'HUNTER_REVENGE' && state.pendingHunterId) {
+    if (state.pendingHunterId) {
       triggerHunterPrompt();
       return;
     }
     proceedAfterDawnPhase();
   }
 
-  // [G1 + G2] Luồng sau bình minh: Xong Thợ Săn -> checkWinCondition -> SHERIFF_TRANSFER -> SHERIFF_ELECTION -> LAST_WORDS -> DAY
+  // Sau bình minh: Thợ Săn xong → xét thắng → cả làng xem thẻ → trao/bầu Trưởng Làng → trăng trối → mở bỏ phiếu
   function proceedAfterDawnPhase() {
     if (!state || !isHost) return;
     if (checkWinCondition()) return;
+
+    if (!state._dawnCheckDone && rules().needsDawnCheck(state.rolesConfig)) {
+      state._dawnCheckDone = true;
+      openCardCheck('dawn');
+      state.phase = 'CARD_CHECK';
+      setFlow('card_check');
+      sendAllSecrets();
+      syncStateToClients();
+      hooks.renderHost?.();
+      runCardCheckSpeech();
+      return;
+    }
 
     const st = settingsOf();
     const sheriffPlayer = state.sheriffId ? byId(state.sheriffId) : null;
@@ -3203,9 +3453,21 @@
     voteAllAnnounced = false;
     setFlow('day');
     armDayDeadline();
-    evaluateDayVotes();
-    syncStateToClients();
-    hooks.renderHost?.();
+    // Chủ đề kể chuyện có câu mở ngày riêng, chế độ cổ điển dùng câu chuẩn
+    const themed = st.storyTheme !== 'classic' || st.dynamicEvents;
+    const opening = themed
+      ? narrate('vote_start', { aliveCount: state.players.filter((p) => p.alive).length })
+      : narrate('day_start');
+    const silenced = state.silencedId ? byId(state.silencedId) : null;
+    if (silenced && silenced.alive && !state._silencedAnnounced) {
+      state._silencedAnnounced = true;
+      setBotSpeech(`${narrate('night_silenced', { silencedName: silenced.name })} ${opening}`, {
+        promptKey: 'night_silenced',
+        followUpKeys: ['day_start']
+      });
+    } else {
+      setBotSpeech(opening, { promptKey: 'day_start' });
+    }
   }
 
   // [G1 + G2] Luồng sau treo cổ: Xong Thợ Săn/Kẻ Báo Thù -> checkWinCondition -> SHERIFF_TRANSFER -> LAST_WORDS -> beginNextNight
@@ -3231,8 +3493,7 @@
       return;
     }
 
-    setFlow('to_night');
-    armStepTimer(() => beginNextNight(), 1200);
+    openNightGate();
   }
 
   function triggerHunterPrompt() {
@@ -3241,12 +3502,9 @@
       afterHunterResolved(state.pendingHunterNext);
       return;
     }
-    const role =
-      state.pendingRevengeRole === 'avenger' || (actor.roleId === 'avenger' && state.avengerPending === actor.id)
-        ? 'avenger'
-        : 'hunter';
+    const role = state.pendingRevengeRole === 'avenger' ? 'avenger' : 'hunter';
     state.pendingRevengeRole = role;
-    state.avengerPending = role === 'avenger' ? actor.id : null;
+    state.phase = 'HUNTER_REVENGE';
 
     setFlow('hunter_wait');
     const queued = state.queuedHunterShot;
@@ -3272,7 +3530,7 @@
         : narrate(
             'hunter_trigger',
             { name: actor.name },
-            `Khoan đã! ${actor.name} là Thợ Săn. Xin mời ${actor.name} hô bắn ở ngoài rồi bấm chọn tên người bị bắn ngay trên điện thoại của mình!`
+            `Khoan đã! ${actor.name} là Thợ Săn. Xin mời ${actor.name} hô bắn rồi bấm tên người bị bắn trên điện thoại của mình!`
           );
 
     setBotSpeech(
@@ -3295,7 +3553,6 @@
     const revengeRole = state.pendingRevengeRole === 'avenger' ? 'avenger' : 'hunter';
     state.pendingHunterId = null;
     state.pendingRevengeRole = null;
-    state.avengerPending = null;
 
     let text;
     let promptKey;
@@ -3306,9 +3563,9 @@
       } catch (_) {}
       const cause = revengeRole === 'avenger' ? 'avenger' : 'hunter';
       if (revengeRole === 'avenger') {
-        addLog(`⚔️ Kẻ Báo Thù ${actorName} kéo theo ${target.name} chết chung!`, { icon: '⚔️' });
+        addLog(`Kẻ Báo Thù ${actorName} kéo theo ${deadLabel(target)} chết chung!`, { icon: '⚔️' });
       } else {
-        addLog(`Thợ Săn ${actorName} bắn hạ ${target.name}!`, { icon: '🏹' });
+        addLog(`Thợ Săn ${actorName} bắn hạ ${deadLabel(target)}!`, { icon: '🏹' });
       }
       const { dead, chain } = killPlayers([{ id: target.id, cause }], { phase: 'day' });
 
@@ -3331,17 +3588,17 @@
         text = `${narrate(
           'avenger_pull',
           { name: actorName, targetName: target.name },
-          `Lời nguyền Kẻ Báo Thù! ${actorName} đã kéo theo ${target.name} chết chung!`
+          `Kẻ Báo Thù ra tay! ${actorName} đã kéo theo ${deadLabel(target)} chết chung!`
         )}${cm}`;
-        state.lastDawnSummary += ` ⚔️ Kẻ Báo Thù kéo theo ${target.name}.${cm}`;
+        state.lastDawnSummary += ` ⚔️ Kẻ Báo Thù kéo theo ${deadLabel(target)}.${cm}`;
       } else {
         promptKey = 'hunter_shot';
         text = `${narrate(
           'hunter_pull',
           { name: actorName, targetName: target.name },
-          `Đoàng! Thợ Săn ${actorName} đã bắn hạ ${target.name} trước khi ngã xuống!`
+          `Đoàng! Thợ Săn ${actorName} đã bắn hạ ${deadLabel(target)} trước khi ngã xuống!`
         )}${cm}`;
-        state.lastDawnSummary += ` 🏹 Thợ Săn bắn hạ ${target.name}.${cm}`;
+        state.lastDawnSummary += ` 🏹 Thợ Săn bắn hạ ${deadLabel(target)}.${cm}`;
       }
     } else if (revengeRole === 'avenger') {
       promptKey = 'avenger_skip';
@@ -3359,7 +3616,7 @@
   }
 
   function skipRevenge() {
-    if (!isHost || !state || state.phase !== 'HUNTER_REVENGE') return;
+    if (!isHost || !state || state.phase !== 'HUNTER_REVENGE' || state.isPaused) return;
     resolveHunterShot(null);
   }
 
@@ -3371,14 +3628,12 @@
       if (nextEntry && nextEntry.id) {
         state.pendingHunterId = nextEntry.id;
         state.pendingRevengeRole = nextEntry.role;
-        state.avengerPending = nextEntry.role === 'avenger' ? nextEntry.id : null;
         triggerHunterPrompt();
         return;
       }
     }
     state.pendingHunterNext = null;
     state.pendingRevengeRole = null;
-    state.avengerPending = null;
     if (nextAfter === 'NEXT_NIGHT') {
       proceedAfterLynchPhase();
     } else {
@@ -3398,10 +3653,11 @@
       narrate(
         'sheriff_election_start',
         {},
-        'Đã đến lúc bầu Trưởng Làng! Mọi người hãy chọn ứng cử viên trên điện thoại — Trưởng Làng sẽ nắm giữ 1,5 phiếu quyền lực.'
+        'Đã đến lúc bầu Trưởng Làng! Mọi người hãy chọn ứng cử viên trên điện thoại, Trưởng Làng sẽ nắm giữ 1,5 phiếu quyền lực.'
       ),
       { promptKey: 'sheriff_election' }
     );
+    armSheriffWait();
   }
 
   function getSheriffVoteTally() {
@@ -3424,25 +3680,33 @@
     const realAlive = state.players.filter((p) => p.alive && !p.isDemo);
     if (realAlive.length === 0) return;
     const allDone = realAlive.every((p) => Boolean(state.sheriffVotes[p.id]));
-    if (!allDone) return;
+    if (allDone) settleSheriffVotes();
+  }
 
+  function settleSheriffVotes() {
     const tally = getSheriffVoteTally();
     if (tally.leaders.length === 1) {
       assignSheriffDirect(tally.leaders[0]);
     } else if (tally.leaders.length === 0) {
       skipSheriffElection();
     } else {
-      // Hòa phiếu bầu Trưởng Làng: chọn ngẫu nhiên hoặc giữ để Quản Trò chọn? Thông báo hòa để Quản Trò quyết hoặc random
+      // Hòa thì Bot bốc thăm, không bắt cả làng chờ người ra bấm laptop
       const tiedStr = joinNames(tally.leaders.map((id) => (byId(id) || {}).name || '?'));
-      addLog(`Bầu Trưởng Làng hòa phiếu giữa ${tiedStr}. Quản Trò có thể chỉ định hoặc bỏ qua.`, { icon: '🎖️' });
-      setBotSpeech(`Bầu Trưởng Làng đang hòa phiếu giữa ${tiedStr}! Quản Trò hãy chọn Trưởng Làng hoặc bỏ qua.`, {
-        promptKey: 'sheriff_election'
-      });
+      addLog(`Bầu Trưởng Làng hòa phiếu giữa ${tiedStr}, Bot bốc thăm.`, { icon: '🎲' });
+      assignSheriffDirect(shuffled(tally.leaders)[0]);
     }
+  }
+
+  function armSheriffWait() {
+    armTimer('sheriffWait', SHERIFF_WAIT_MS, () => {
+      if (state.phase === 'SHERIFF_ELECTION' && state.flow.key === 'sheriff_election') settleSheriffVotes();
+      else if (state.phase === 'SHERIFF_TRANSFER' && state.flow.key === 'sheriff_transfer') resolveSheriffTransfer(null);
+    });
   }
 
   function castSheriffVote(voterId, targetId) {
     if (!isHost || !state || state.phase !== 'SHERIFF_ELECTION' || state.isPaused) return;
+    if (!state.flow || state.flow.key !== 'sheriff_election') return;
     const voter = state.players.find((p) => p.id === voterId && p.alive);
     if (!voter) return;
     if (targetId !== '__skip__' && !state.players.some((p) => p.id === targetId && p.alive)) return;
@@ -3456,13 +3720,14 @@
   }
 
   function assignSheriffDirect(targetId) {
-    if (!isHost || !state) return;
+    if (!isHost || !state || state.isPaused) return;
     const target = state.players.find((p) => p.id === targetId && p.alive);
     if (!target) return;
     clearHostTimers();
     state.sheriffId = target.id;
     state.sheriffDone = true;
     state.sheriffVotes = {};
+    state.phase = 'DAY'; // đóng bảng bầu trên mọi điện thoại ngay, tránh bấm bầu lại
     syncPlayerFlags();
     addLog(`🎖️ ${target.name} được bầu làm Trưởng Làng (1,5 phiếu)!`, { icon: '🎖️' });
     const text = narrate(
@@ -3477,11 +3742,12 @@
   }
 
   function skipSheriffElection() {
-    if (!isHost || !state) return;
+    if (!isHost || !state || state.isPaused) return;
     clearHostTimers();
     state.sheriffId = null;
     state.sheriffDone = true;
     state.sheriffVotes = {};
+    state.phase = 'DAY';
     syncPlayerFlags();
     addLog('🎖️ Không bầu Trưởng Làng trong ván này.', { icon: '🎖️' });
     const text = narrate('sheriff_skipped', {}, 'Cả làng quyết định không bầu Trưởng Làng.');
@@ -3516,13 +3782,15 @@
       },
       { promptKey: 'sheriff_transfer_prompt' }
     );
+    armSheriffWait();
   }
 
   function resolveSheriffTransfer(targetId) {
-    if (!isHost || !state || state.phase !== 'SHERIFF_TRANSFER') return;
+    if (!isHost || !state || state.phase !== 'SHERIFF_TRANSFER' || state.isPaused) return;
     clearHostTimers();
     const nextAction = state.pendingSheriffNext || 'DAY';
     state.pendingSheriffNext = null;
+    state.phase = 'DAY'; // người vừa nhận huy hiệu không được thấy bảng "trao lại huy hiệu"
     const target = targetId ? state.players.find((p) => p.id === targetId && p.alive) : null;
     let text;
     let promptKey;
@@ -3582,7 +3850,7 @@
   }
 
   function skipLastWords() {
-    if (!isHost || !state || state.phase !== 'LAST_WORDS') return;
+    if (!isHost || !state || state.phase !== 'LAST_WORDS' || state.isPaused) return;
     clearNamedTimer('lastWords');
     const nextAction =
       (state.lastWords && state.lastWords.nextAction) ||
@@ -3598,7 +3866,7 @@
 
   // ==================== LYNCH & SKIP ====================
   function lynchPlayer(targetId) {
-    if (!state || state.phase !== 'DAY' || !state.flow || state.flow.key !== 'day') return;
+    if (!state || state.phase !== 'DAY' || !state.flow || state.flow.key !== 'day' || state.isPaused) return;
     const target = state.players.find((p) => p.id === targetId && p.alive);
     if (!target) return;
     clearHostTimers();
@@ -3610,66 +3878,50 @@
 
     const votesText = describeDayVotes();
     resetDayVoteState();
-    addLog(`Cả làng biểu quyết treo cổ ${target.name}.${votesText ? ` Phiếu bầu: ${votesText}.` : ''}`, {
+    addLog(`Cả làng biểu quyết treo cổ ${deadLabel(target)}.${votesText ? ` Phiếu bầu: ${votesText}.` : ''}`, {
       icon: '⚖️'
     });
     addLog(`Người bị treo cổ: ${describe(target)}.`, { icon: '⚖️', secret: true });
 
-    if (target.roleId === 'jester') {
+    if (rules().isJesterWin(target)) {
       killPlayers([{ id: target.id, cause: 'lynch' }], { phase: 'day', noChain: true });
-      try {
-        _win.AudioEngine?.playVictory?.();
-      } catch (_) {}
-      finishGame(
-        'jester',
-        narrate(
-          'game_over_jester',
-          { name: target.name },
-          `Trời ơi! ${target.name} chính là Thằng Ngố (Kẻ Chán Đời)! Cả làng đã bị lừa treo cổ và Phe Thứ 3 giành chiến thắng độc lập!`
-        ),
-        '🃏'
-      );
+      finishGame('jester', narrate('game_over_jester', { name: target.name }), '🃏');
       return;
     }
 
-    const { dead, chain } = killPlayers([{ id: target.id, cause: 'lynch' }], { phase: 'day' });
+    const { dead, chain } = killPlayers([{ id: target.id, cause: 'lynch' }], { phase: 'day', quiet: true });
     const cm = chainText(chain);
     const st = settingsOf();
-    const loverNames = chain.length > 0 ? joinNames([chain[0].partner.name, chain[0].diedFor.name]) : '';
-    const baseText =
-      st.storyTheme === 'classic' && !st.dynamicEvents
-        ? `Cả làng đã biểu quyết treo cổ ${target.name}!${cm}`
-        : `${narrate(
-            'vote_eliminated',
-            { name: target.name, loverSuicide: chain.length > 0, loverNames },
-            `Cả làng đã biểu quyết treo cổ ${target.name}!`
-          )}${chain.length > 0 && !st.dynamicEvents ? cm : ''}`;
-
-    state.lastDawnSummary = `⚖️ Cả làng đã treo cổ ${target.name}.${cm}`;
+    const label = deadLabel(target);
+    state.unrevealed = dead.map((p) => p.id);
     state._lynchDeadNames = dead.map((p) => p.name);
     state._lynchLastWordsDone = false;
 
     const revengeEntries = [];
-    // [G3] Kẻ Báo Thù chỉ kích hoạt khi bị treo cổ ban ngày
-    if (target.roleId === 'avenger') {
-      revengeEntries.push({ id: target.id, role: 'avenger' });
-    }
-    dead
-      .filter((p) => p.roleId === 'hunter')
-      .forEach((p) => {
-        revengeEntries.push({ id: p.id, role: 'hunter' });
-      });
-
+    // Kẻ Báo Thù chỉ trả thù khi chính mình bị treo cổ; Thợ Săn thì chết kiểu gì cũng được bắn
+    if (target.roleId === 'avenger') revengeEntries.push({ id: target.id, role: 'avenger' });
+    dead.filter((p) => p.roleId === 'hunter').forEach((p) => revengeEntries.push({ id: p.id, role: 'hunter' }));
     if (revengeEntries.length > 0) setupRevengeQueue(revengeEntries, 'NEXT_NIGHT');
 
-    setFlow('after_lynch', { text: baseText, promptKey: 'vote_eliminated_intro', dramaticReveal: true });
+    const data = {
+      teaser: 'Kết quả biểu quyết, người bị đưa lên giàn treo cổ hôm nay là...',
+      text: `${narrate('vote_eliminated', {
+        name: label,
+        loverSuicide: chain.length > 0,
+        loverNames: chain.length ? joinNames([chain[0].partner.name, chain[0].diedFor.name]) : ''
+      })}${chain.length && !st.dynamicEvents ? cm : ''}`,
+      summary: `⚖️ Cả làng đã treo cổ ${label}.${cm}`,
+      logs: chain.length ? [{ icon: '💔', text: cm.trim() }] : [],
+      promptKey: 'vote_eliminated_intro'
+    };
+    setFlow('after_lynch', data);
     hooks.renderHost?.();
-    setBotSpeech(baseText, afterLynchAnnouncement, { promptKey: 'vote_eliminated_intro', dramaticReveal: true });
+    speakWithReveal(data, afterLynchAnnouncement);
   }
 
   function afterLynchAnnouncement() {
     if (!state) return;
-    if (state.phase === 'HUNTER_REVENGE' && state.pendingHunterId) {
+    if (state.pendingHunterId) {
       triggerHunterPrompt();
       return;
     }
@@ -3677,40 +3929,33 @@
   }
 
   function skipLynchToNight() {
-    if (!state || state.phase !== 'DAY' || !state.flow || state.flow.key !== 'day') return;
+    if (!state || state.phase !== 'DAY' || !state.flow || state.flow.key !== 'day' || state.isPaused) return;
     clearHostTimers();
     try {
       _win.AudioEngine?.playVoteGavel?.();
     } catch (_) {}
     const votesText = describeDayVotes();
     resetDayVoteState();
-    addLog(`Hòa phiếu / bỏ phiếu trắng, không ai bị treo cổ.${votesText ? ` Phiếu bầu: ${votesText}.` : ''}`, {
+    addLog(`Không ai bị treo cổ hôm nay.${votesText ? ` Phiếu bầu: ${votesText}.` : ''}`, {
       icon: '🤝'
     });
-    setFlow('to_night');
-    const st = settingsOf();
-    const speech =
-      st.storyTheme === 'classic' && !st.dynamicEvents
-        ? 'Hôm nay không có ai bị treo cổ. Màn đêm lại chuẩn bị buông xuống...'
-        : narrate('day_no_lynch', {}, 'Hôm nay không có ai bị treo cổ. Màn đêm lại chuẩn bị buông xuống...');
-    setBotSpeech(
-      speech,
-      () => {
-        armStepTimer(() => beginNextNight(), 1100);
-      },
-      { promptKey: 'day_no_lynch' }
-    );
+    openNightGate();
+    setBotSpeech(narrate('day_no_lynch'), { promptKey: 'day_no_lynch' });
   }
 
   // ==================== WIN CONDITION & GAME OVER ====================
   function finishGame(winner, winMsg, icon) {
     clearHostTimers();
+    try {
+      if (winner !== 'draw') _win.AudioEngine?.playVictory?.();
+    } catch (_) {}
     state.phase = 'GAME_OVER';
     state.winner = winner;
     state.pendingHunterId = null;
     state.pendingRevengeRole = null;
-    state.avengerPending = null;
     state.hunterQueue = [];
+    state.cardCheck = null;
+    state.unrevealed = [];
     state.lastWords = null;
     state.isPaused = false;
     state.pausedRemainingMs = 0;
@@ -3748,51 +3993,9 @@
 
   function checkWinCondition() {
     if (!state) return false;
-    const alive = state.players.filter((p) => p.alive);
-    const aliveWolves = alive.filter((p) => isWolfRole(p.roleId)).length;
-    const aliveSK = alive.filter((p) => p.roleId === 'serial_killer').length;
-    const aliveNonWolves = alive.filter((p) => !isWolfRole(p.roleId)).length;
-
-    let isCrossTeamLoversWin = false;
-    if (Array.isArray(state.lovers) && state.lovers.length === 2 && alive.length === 2) {
-      const [idA, idB] = state.lovers;
-      const pA = alive.find((p) => p.id === idA);
-      const pB = alive.find((p) => p.id === idB);
-      if (pA && pB && getPlayerSide(pA.roleId) !== getPlayerSide(pB.roleId)) {
-        isCrossTeamLoversWin = true;
-      }
-    }
-
-    let winner = null;
-    if (isCrossTeamLoversWin) {
-      winner = 'lovers';
-    } else if (aliveSK > 0 && (alive.length === 1 || (alive.length === 2 && aliveWolves === 0))) {
-      winner = 'serial_killer';
-    } else if (aliveWolves === 0 && aliveSK === 0) {
-      winner = 'villager';
-    } else if (aliveSK === 0 && aliveWolves >= aliveNonWolves) {
-      winner = 'werewolf';
-    }
-
+    const winner = rules().checkWin(state.players);
     if (!winner) return false;
-
-    try {
-      _win.AudioEngine?.playVictory?.();
-    } catch (_) {}
-
-    const winMessages = {
-      villager: 'Chúc mừng Phe Dân Làng đã chiến thắng! Toàn bộ Ma Sói và Sát Nhân đã bị tiêu diệt!',
-      werewolf: 'Ma Sói đã chiếm quyền kiểm soát ngôi làng! Phe Ma Sói chiến thắng!',
-      serial_killer: 'Sát Nhân Độc Hành là kẻ sống sót cuối cùng! Phe Thứ 3 Sát Nhân chiến thắng độc lập!',
-      lovers: 'Cặp Đôi Tình Nhân đã sống sót đến giây phút cuối cùng! Tình yêu bất diệt chiến thắng!'
-    };
-    const st = settingsOf();
-    const storyKey = `game_over_${winner}`;
-    const msg =
-      st.storyTheme === 'classic' && !st.dynamicEvents
-        ? winMessages[winner] || 'Trò chơi kết thúc!'
-        : narrate(storyKey, { winnerLabel: WIN_TITLE[winner] || winner }, winMessages[winner] || 'Trò chơi kết thúc!');
-    finishGame(winner, msg, '🏆');
+    finishGame(winner, narrate(`game_over_${winner}`, { winnerLabel: WIN_TITLE[winner] || winner }), winner === 'draw' ? '🤝' : '🏆');
     return true;
   }
 
@@ -3805,12 +4008,8 @@
   }
 
   function didWin(winner, p, lovers) {
-    if (winner === 'villager') return getPlayerSide(p.roleId) === 'villager';
-    if (winner === 'werewolf') return isWolfRole(p.roleId);
-    if (winner === 'jester') return p.roleId === 'jester';
-    if (winner === 'serial_killer') return p.roleId === 'serial_killer';
-    if (winner === 'lovers') return lovers.includes(p.id);
-    return false;
+    if (winner === 'lovers') return lovers.includes(p.id); // ván cũ trước v5.0
+    return rules().didWin(winner, p.roleId);
   }
 
   function buildGameOverVm(st, myId) {
@@ -3828,6 +4027,7 @@
         alive: p.alive,
         roleId: p.roleId || 'villager',
         startRoleId: p.startRoleId || p.roleId || 'villager',
+        convertedReason: p.convertedReason || '',
         isLover: lovers.includes(p.id),
         sheriff: Boolean(src.sheriffId && p.id === src.sheriffId),
         deathNote: p.alive ? '' : deathNoteOf(src, p.id, true) || 'Đã chết',
@@ -3838,7 +4038,7 @@
 
   function buildHostBoardVm() {
     if (!state) return { phase: 'LOBBY', players: [] };
-    const inDay = state.phase === 'DAY';
+    const inDay = state.phase === 'DAY' && Boolean(state.flow && state.flow.key === 'day');
     const against = {};
     if (inDay) {
       Object.entries(state.dayVotes || {}).forEach(([vId, tId]) => {
@@ -3849,15 +4049,21 @@
       });
     }
     const sheriffOn = Boolean(settingsOf().sheriffEnabled);
+    const revealRoles = Boolean(settingsOf().revealOnDeath);
+    const hidden = new Set(state.unrevealed || []);
     return {
       phase: state.phase,
+      voteOpen: inDay,
       sheriffId: state.sheriffId || null,
       silencedId: state.silencedId || null,
-      players: state.players.map((p) => ({
+      cardCheck: Boolean(state.cardCheck),
+      players: state.players.map((p) => ({ ...p, alive: p.alive || hidden.has(p.id) })).map((p) => ({
         id: p.id,
         name: p.name,
         avatarId: p.avatarId,
         alive: p.alive,
+        checkedCard: Boolean(state.cardAcks && state.cardAcks[p.id]),
+        roleId: revealRoles && !p.alive ? p.roleId : null,
         online: p.isDemo ? true : Boolean(session && session.isClientOnline && session.isClientOnline(p.id)),
         isDemo: Boolean(p.isDemo),
         ready: Boolean(p.ready),
@@ -3905,7 +4111,9 @@
 
     switch (flow.key) {
       case 'role_reveal':
-        runRoleReveal();
+      case 'card_check':
+        if (!state.cardCheck) openCardCheck(flow.key === 'role_reveal' ? 'role' : 'dawn');
+        runCardCheckSpeech();
         break;
       case 'night_intro':
         runNightIntro();
@@ -3916,14 +4124,12 @@
         break;
       case 'night_step_done':
         stepResolved = true;
-        advanceNightStep();
+        skipStepFloorOnce = true;
+        if (data.key) closeNightStep(data.key);
+        else advanceNightStep();
         break;
       case 'dawn':
-        setBotSpeech(data.announcement || state.botText, afterDawnAnnouncement, {
-          promptKey: data.promptKey,
-          followUpKeys: data.followUpKeys,
-          dramaticReveal: data.dramaticReveal
-        });
+        speakDawn(data);
         break;
       case 'hunter_wait':
         triggerHunterPrompt();
@@ -3940,6 +4146,7 @@
           ),
           { promptKey: 'sheriff_election' }
         );
+        armSheriffWait();
         break;
       case 'after_sheriff_election':
         setBotSpeech(data.text || state.botText, () => proceedAfterDawnPhase(), { promptKey: data.promptKey });
@@ -3966,13 +4173,11 @@
         break;
       }
       case 'after_lynch':
-        setBotSpeech(data.text || 'Cả làng đã biểu quyết xong.', afterLynchAnnouncement, {
-          promptKey: data.promptKey || 'vote_eliminated_intro',
-          dramaticReveal: Boolean(data.dramaticReveal)
-        });
+        speakWithReveal(data, afterLynchAnnouncement);
         break;
       case 'to_night':
-        beginNextNight();
+        speechPrefix = '';
+        openNightGate();
         break;
       case 'day':
         speechPrefix = '';
@@ -3981,6 +4186,7 @@
         });
         armVoteLockTimer();
         armDayDeadline({ resumed: true });
+        if (!state.voteLock) evaluateDayVotes();
         syncStateToClients();
         break;
       case 'game_over':
@@ -4024,6 +4230,7 @@
       if (payload.epoch && payload.epoch !== state.epoch) {
         const hadEpoch = Boolean(state.epoch);
         lastReceivedSeq = -1;
+        if (hadEpoch) kickedOut = false;
         resetClientLocalState();
         state = createInitialHostState();
         state.epoch = null;
@@ -4044,21 +4251,24 @@
       const prevPendingHunter = state.pendingHunterId;
       state = { ...state, ...payload };
 
+      if (session && myAvatarId) avatarBook.set(avatarRef({ id: session.clientId, avatarId: myAvatarId }), myAvatarId);
+      refreshAvatars();
       const meSynced = session && (state.players || []).find((p) => p.id === session.clientId);
-      if (meSynced && meSynced.avatarId) {
+      if (meSynced && meSynced.avatarId && (!meSynced.avatarRef || avatarBook.has(meSynced.avatarRef))) {
         myAvatarId = meSynced.avatarId;
       }
+      if (meSynced && meSynced.name) myName = meSynced.name; // có thể đã được thêm số vì trùng tên
+      retryJoinIfUnknown(Boolean(meSynced));
 
       if (state.phase === 'LOBBY') {
         clientSecret = null;
         witchInfo = null;
-        alphaInfo = null;
         seerResult = null;
         detectiveResult = null;
-        wolfSync = { wolfVotes: {}, wolfCount: 1, lock: null };
+        wolfSync = emptyWolfSync();
+        peekedCheckId = null;
         cardRevealed = false;
         cardHasNews = false;
-        newsNotifiedSig = '';
         clientView = 'lobby';
       } else if (state.phase === 'GAME_OVER') {
         clientView = 'game_over';
@@ -4074,44 +4284,66 @@
       clientLastWordsEnd = state.lastWords ? Date.now() + (Number(state.lastWords.remainingMs) || 0) : 0;
 
       if (state.phase === 'NIGHT' && (prevPhase !== 'NIGHT' || prevStep !== state.nightStep)) {
-        alphaInfo = null;
-        seerResult = null;
-        detectiveResult = null;
-        wolfSync = { wolfVotes: {}, wolfCount: 1, lock: null };
+        const tag = `${state.gameNo || 0}:${state.nightNumber}:${state.nightStep}`;
+        const fresh = (info) => (info && info.tag === tag ? info : null);
+        seerResult = fresh(seerResult);
+        detectiveResult = fresh(detectiveResult);
+        witchInfo = fresh(witchInfo);
+        wolfSync = fresh(wolfSync) || emptyWolfSync();
 
         const isMyTurn =
           clientSecret &&
           (state.nightStep === clientSecret.roleId ||
             (state.nightStep === 'werewolf' && isWolfRole(clientSecret.roleId)));
-        if (isMyTurn && isMeAlive()) notifyMyTurn([120, 60, 120]);
+        // Ban đêm chỉ nháy sáng, tuyệt đối không rung không kêu: ai cũng nghe được là lộ vai
+        if (isMyTurn && isMeAlive()) flashMyTurn();
       }
 
       if (state.phase === 'HUNTER_REVENGE' && session && state.pendingHunterId === session.clientId) {
         if (prevPhase !== 'HUNTER_REVENGE' || prevPendingHunter !== session.clientId) {
-          notifyMyTurn([180, 80, 180]);
+          vibrate([180, 80, 180]);
+          flashMyTurn();
         }
       }
 
       syncCardNews();
+      requestMissingSecrets();
       hooks.renderPlayer?.();
       return;
     }
 
     if (type === 'WW_SECRET') {
+      if (clientSecret && Number(payload.seq) < Number(clientSecret.seq)) return; // gói cũ tới muộn
       clientSecret = payload;
+      refreshAvatars();
       syncCardNews();
       hooks.renderPlayer?.();
       return;
     }
 
-    if (type === 'WW_WITCH_INFO') {
-      witchInfo = payload;
+    if (type === 'WW_KICKED') {
+      if (kickedOut) return;
+      kickedOut = true;
+      askedToJoin = false;
+      try {
+        _win.AppUI?.clearSession?.(); // F5 cũng không tự vào lại
+        _win.AppUI?.showToast?.('Quản Trò đã mời bạn ra khỏi phòng.');
+      } catch (_) {}
       hooks.renderPlayer?.();
       return;
     }
 
-    if (type === 'WW_ALPHA_INFO') {
-      alphaInfo = payload;
+    if (type === 'WW_AVATARS') {
+      if (isAvatarRef(payload.ref) && /^data:image\//.test(String(payload.data || ''))) {
+        avatarBook.set(payload.ref, payload.data);
+        refreshAvatars();
+        hooks.renderPlayer?.();
+      }
+      return;
+    }
+
+    if (type === 'WW_WITCH_INFO') {
+      witchInfo = payload;
       hooks.renderPlayer?.();
       return;
     }
@@ -4130,8 +4362,11 @@
 
     if (type === 'WW_WOLF_SYNC') {
       wolfSync = {
+        tag: payload.tag,
         wolfVotes: payload.wolfVotes || {},
         wolfCount: Math.max(1, Number(payload.wolfCount) || 1),
+        curse: Boolean(payload.curse),
+        canCurse: Boolean(payload.canCurse),
         lock:
           payload.lock && payload.lock.targetId
             ? { targetId: payload.lock.targetId, remainingMs: Number(payload.lock.remainingMs) || 0 }
@@ -4142,13 +4377,57 @@
     }
   }
 
-  function notifyMyTurn(pattern) {
-    vibrate(pattern);
+  // Chưa có tên trong phòng thì tự xin lại. Ở phòng chờ: vừa xem ké xong, hoặc Quản Trò mở phòng mới.
+  // Giữa ván: đổi điện thoại, máy cũ còn bị tính là có mặt nên lần xin đầu có thể bị từ chối.
+  function retryJoinIfUnknown(known) {
+    if (known) askedToJoin = false;
+    if (known || kickedOut || state.phase === 'GAME_OVER') {
+      joinRetries = 0;
+      clearTimeout(joinRetryTimer);
+      joinRetryTimer = null;
+      return;
+    }
+    const inLobby = state.phase === 'LOBBY';
+    if (retryPhase !== inLobby) {
+      retryPhase = inLobby;
+      joinRetries = 0;
+      clearTimeout(joinRetryTimer);
+      joinRetryTimer = null;
+    }
+    if (joinRetryTimer || joinRetries >= 14) return;
+    joinRetryTimer = setTimeout(
+      () => {
+        joinRetryTimer = null;
+        if (!state || !session) return;
+        joinRetries += 1;
+        announceJoin(true);
+        retryJoinIfUnknown(Boolean(state.players.find((p) => p.id === session.clientId)));
+      },
+      inLobby && joinRetries === 0 ? 400 : 5000
+    );
+  }
+
+  // Lỡ gói tin riêng (vai mới, danh sách nạn nhân…) thì tự xin lại, không ngồi chờ hết lượt
+  function isMissingSecrets() {
+    if (!state || state.phase === 'LOBBY' || state.phase === 'GAME_OVER' || !session) return false;
+    if (!(state.players || []).some((p) => p.id === session.clientId)) return false;
+    if (!clientSecret || Number(clientSecret.seq || 0) < Number(state.secretSeq || 0)) return true;
+    return state.phase === 'NIGHT' && state.nightStep === 'witch' && clientSecret.roleId === 'witch' && isMeAlive() && !witchInfo;
+  }
+
+  function requestMissingSecrets() {
+    if (isHost || secretRetryTimer || !isMissingSecrets()) return;
+    secretRetryTimer = setTimeout(() => {
+      secretRetryTimer = null;
+      if (!isMissingSecrets()) return;
+      announceJoin(true);
+      requestMissingSecrets();
+    }, 1500);
+  }
+
+  function flashMyTurn() {
     try {
       _win.SceneFX?.flash?.('rgba(251, 191, 36, 0.28)');
-    } catch (_) {}
-    try {
-      _win.AudioEngine?.playUi?.();
     } catch (_) {}
   }
 
@@ -4163,7 +4442,8 @@
       clientSecret.roleId,
       (clientSecret.loverInfo && clientSecret.loverInfo.id) || '',
       mates,
-      clientSecret.converted ? 1 : 0
+      clientSecret.converted ? 1 : 0,
+      clientSecret.notes && clientSecret.notes.armor === false ? 'no-armor' : ''
     ].join('|');
   }
 
@@ -4187,10 +4467,6 @@
     }
     const seen = readSeenCard();
     const news = !(seen && seen.key === seenKey() && seen.sig === sig);
-    if (news && newsNotifiedSig !== sig) {
-      newsNotifiedSig = sig;
-      vibrate([200, 100, 200]);
-    }
     cardHasNews = news;
     if (news && cardRevealed && !peekTimer) peekTimer = setTimeout(markCardSeen, 700);
   }
@@ -4198,10 +4474,11 @@
   function markCardSeen() {
     peekTimer = null;
     const sig = secretSig();
-    if (!sig) return;
+    // Chưa nhận được tin mới nhất thì chưa tính là đã xem, kẻo bấm "Đã xem" trên tin cũ
+    if (!sig || isMissingSecrets()) return;
     lsSet('hq_ww_card_seen', JSON.stringify({ key: seenKey(), sig }));
     cardHasNews = false;
-    newsNotifiedSig = sig;
+    if (state && state.cardCheck) peekedCheckId = state.cardCheck.id;
     hooks.renderPlayer?.();
   }
 
@@ -4232,9 +4509,13 @@
     state.winner = null;
     state.lovers = [];
     state.lastGuardedId = null;
-    state.seerHistory = [];
+    state.seerLog = [];
+    state.detectiveLog = [];
+    state.cardCheck = null;
+    state.cardAcks = {};
+    state.privateNews = {};
+    state.unrevealed = [];
     state.alphaWolfConvertUsed = false;
-    state.alphaWolfState = { curseUsed: false };
     state.witchPotions = { save: true, poison: true };
     state.witchState = { saveUsed: false, poisonUsed: false };
     state.elderLivesMap = {};
@@ -4248,7 +4529,6 @@
     state.lastWords = null;
     state.pendingHunterId = null;
     state.pendingRevengeRole = null;
-    state.avengerPending = null;
     state.pendingHunterNext = null;
     state.hunterQueue = [];
     state.isPaused = false;
@@ -4265,6 +4545,7 @@
       p.alive = true;
       p.roleId = null;
       p.startRoleId = null;
+      p.convertedReason = '';
       p.ready = Boolean(p.isDemo);
       p.sheriff = false;
       p.silenced = false;
@@ -4277,7 +4558,12 @@
 
   // ==================== CLIENT ACTIONS ====================
   function sendAction(payload) {
-    if (session) session.send('WW_ACTION', payload);
+    if (!session) return;
+    session.send('WW_ACTION', state && state.phase === 'NIGHT' ? { ...payload, ...stepTag() } : payload);
+  }
+
+  function sendCardAck() {
+    if (session && state && state.cardCheck) session.send('WW_CARD_ACK', { checkId: state.cardCheck.id });
   }
 
   function sendDayVote(targetId) {
@@ -4310,6 +4596,10 @@
     } catch (_) {}
     const me =
       state && state.players && session ? state.players.find((p) => p.id === session.clientId) : null;
+    if (!me && state && state.epoch) {
+      askToJoin();
+      return;
+    }
     const nextReady = typeof ready === 'boolean' ? ready : me ? !me.ready : true;
     if (session) session.send('WW_READY', { ready: nextReady });
   }
@@ -4353,7 +4643,6 @@
         clientView = v;
       },
       getWitchInfo: () => witchInfo,
-      getAlphaInfo: () => alphaInfo,
       getSeerResult: () => seerResult,
       getDetectiveResult: () => detectiveResult,
       getWolfSync: () => wolfSync,
@@ -4372,6 +4661,9 @@
         cardRevealed = Boolean(v);
       },
       getCardHasNews: () => cardHasNews,
+      getPeekedCheckId: () => peekedCheckId,
+      isKickedOut: () => kickedOut,
+      cardWaitingPlayers,
       getPeekTimer: () => peekTimer,
       setPeekTimer: (v) => {
         peekTimer = v;
@@ -4426,6 +4718,8 @@
     changeSetting,
     resetSettings,
     skipNightStep,
+    skipCardCheck,
+    startNight,
     skipRevenge,
     lynchPlayer,
     skipLynchToNight,
@@ -4443,6 +4737,7 @@
 
     // Client actions
     sendAction,
+    sendCardAck,
     sendDayVote,
     sendSheriffVote,
     sendSheriffTransfer,

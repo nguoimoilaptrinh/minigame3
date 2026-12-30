@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#070912">
   <meta name="description" content="Hội Quán Ma Sói & Gián Điệp — party game offline cho hội bạn. Bot Quản Trò đọc tiếng Việt, chia vai, theo dõi vote và phán quyết kết quả. Không cần người làm quản trò.">
-  <title>Hội Quán Ma Sói &amp; Gián Điệp (v4.0) — Party Game Offline</title>
+  <title>Hội Quán Ma Sói &amp; Gián Điệp (v5.4) — Party Game Offline</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="assets/icons/icon-180.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -15,13 +15,13 @@
   <link rel="icon" type="image/png" href="assets/icons/icon-192.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/base.css?v=4.0">
-  <link rel="stylesheet" href="css/home-lobby.css?v=4.0">
-  <link rel="stylesheet" href="css/host-stage.css?v=4.0">
-  <link rel="stylesheet" href="css/mobile-play.css?v=4.0">
-  <link rel="stylesheet" href="css/ww-views.css?v=4.0">
-  <link rel="stylesheet" href="css/leaderboard.css?v=4.0">
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+  <link rel="stylesheet" href="css/base.css?v=5.4">
+  <link rel="stylesheet" href="css/home-lobby.css?v=5.4">
+  <link rel="stylesheet" href="css/host-stage.css?v=5.4">
+  <link rel="stylesheet" href="css/mobile-play.css?v=5.4">
+  <link rel="stylesheet" href="css/ww-views.css?v=5.4">
+  <link rel="stylesheet" href="css/leaderboard.css?v=5.4">
 </head>
 <body>
   <!-- Lớp không gian: sao trời, pháo giấy, màn chuyển cảnh -->
@@ -45,7 +45,7 @@
       <div class="brand">
         <span class="brand-icon" aria-hidden="true">🌙</span>
         <div>
-          <p class="brand-title">Hội Quán Party Game <span class="version-badge">v4.0</span></p>
+          <p class="brand-title">Hội Quán Party Game <span class="version-badge">v5.4</span></p>
           <p class="brand-sub">Một phòng cố định cho cả hội • Lỡ tắt app mở lại là vào đúng ván</p>
         </div>
       </div>
@@ -127,22 +127,22 @@
                 <span class="game-card-media-fade"></span>
               </div>
               <div class="game-card-body">
-                <div class="game-card-badge">Game 1 • 5–10+ người</div>
+                <div class="game-card-badge">Game 1 • 5–16 người</div>
                 <h2>🐺 Ma Sói <span class="card-title-sub">Bot Quản Trò</span></h2>
                 <p>
-                  Đặt Laptop ở giữa bàn làm <strong>Bot Quản Trò tự động</strong>: phát giọng Tiếng Việt gọi vai trò, đọc tên người chết và đếm phiếu vote trực tiếp.
+                  Đặt Laptop ở giữa bàn làm <strong>Bot Quản Trò tự động</strong>: đọc tiếng Việt gọi từng vai, công bố người chết và đếm phiếu trực tiếp.
                 </p>
                 <div class="role-chip-row">
                   <span class="role-chip">🐺 Ma Sói</span>
                   <span class="role-chip">🔮 Tiên Tri</span>
                   <span class="role-chip">🧪 Phù Thủy</span>
                   <span class="role-chip">🃏 Thằng Ngố</span>
-                  <span class="role-chip role-chip-more">+7 vai trò</span>
+                  <span class="role-chip role-chip-more">+11 vai trò</span>
                 </div>
                 <ul class="feature-list">
-                  <li>11 vai trò kèm tranh minh họa riêng, thẻ bài 3D chống lộ</li>
-                  <li>Bầy Sói chạm cùng 1 người để chốt, Thợ Săn tự bấm người bị bắn</li>
-                  <li>Vote tự do trên điện thoại hoặc giơ tay, Bot tự đếm và chốt</li>
+                  <li>15 vai trò kèm tranh minh họa, bộ bài cân bằng sẵn theo số người</li>
+                  <li>Hóa Sói hay được se duyên đều báo riêng trên thẻ bài, không ai bị lộ</li>
+                  <li>Bỏ phiếu trên điện thoại, Bot tự đếm và chốt</li>
                 </ul>
                 <button type="button" id="btn-create-werewolf" class="btn btn-primary btn-lg btn-block">
                   🌙 Mở phòng Ma Sói — máy này làm Quản Trò
@@ -215,7 +215,7 @@
             Một chiếc laptop đặt giữa bàn — Bot Quản Trò lo chia vai, đọc luật và đếm phiếu. Cả hội chỉ việc tranh luận, nghi ngờ và... phản bội nhau.
           </p>
           <div class="hero-chips">
-            <span class="hero-chip">🎭 11 vai trò Ma Sói</span>
+            <span class="hero-chip">🎭 15 vai trò Ma Sói</span>
             <span class="hero-chip">📱 Vào phòng bằng 1 chạm</span>
             <span class="hero-chip">🗳️ Vote trực tiếp</span>
             <span class="hero-chip">🔊 Giọng Việt tự nhiên</span>
@@ -356,7 +356,7 @@
 
             <!-- Day discussion & Live Vote + Manual Lynch -->
             <div id="ww-host-day-box" hidden>
-              <h2>☀️ Ban ngày — Thảo luận &amp; Vote treo cổ</h2>
+              <h2>☀️ Thảo luận &amp; Bỏ phiếu</h2>
               <div id="ww-host-night-result-banner" class="result-banner"></div>
 
               <div id="ww-host-hunter-wait" class="alert-box" hidden>
@@ -368,8 +368,8 @@
               <!-- Real-time Vote Tracker -->
               <div class="live-vote-box">
                 <div class="panel-header">
-                  <h3>🗳️ Tình hình Vote trực tiếp</h3>
-                  <span id="ww-host-vote-progress" class="ready-summary">0/0 đã vote</span>
+                  <h3>🗳️ Phiếu đang bầu</h3>
+                  <span id="ww-host-vote-progress" class="ready-summary">0/0 đã bỏ phiếu</span>
                 </div>
                 <ul id="ww-host-vote-tally" class="vote-tally-list"></ul>
                 <p id="ww-host-day-timer" class="day-timer" hidden></p>
@@ -381,7 +381,7 @@
               </div>
 
               <div class="execution-box">
-                <h3>👆 Hoặc ấn trực tiếp người bị treo cổ (Vote miệng)</h3>
+                <h3>👆 Hoặc giơ tay ngoài đời rồi bấm người bị treo cổ</h3>
                 <div id="ww-host-lynch-grid" class="lynch-grid"></div>
                 <button type="button" id="ww-host-no-lynch" class="btn btn-secondary btn-block">
                   🤝 Hòa phiếu / Không treo cổ ai — Sang Đêm tiếp theo
@@ -803,7 +803,7 @@
   </main>
 
   <footer class="app-footer">
-    <p>Hội Quán Ma Sói &amp; Gián Điệp • Phiên bản <strong>v4.0</strong> • Một phòng cố định cho cả hội</p>
+    <p>Hội Quán Ma Sói &amp; Gián Điệp • Phiên bản <strong>v5.4</strong> • Một phòng cố định cho cả hội</p>
     <p class="footer-note">Lưu app vào Màn hình chính • Bot lo quản trò • Rớt mạng thì mở lại là vào đúng ván</p>
   </footer>
 
@@ -857,10 +857,10 @@
         <select id="sound-tts-mode">
           <option value="studio_female" selected>🎭 Nữ Ngọc Huyền [V1-C] (Kể chuyện truyền cảm)</option>
           <option value="studio_male">🎭 Nam Thiền Tâm Đức [V1-A] (Trầm ấm ma mị)</option>
-          <option value="auto_neural">☁️ Giọng trực tuyến v3.3 (Hoài My / Nam Minh)</option>
+          <option value="auto_neural">☁️ Giọng trực tuyến (Hoài My / Nam Minh)</option>
           <option value="browser">💻 Giọng Trình Duyệt (Web Speech trên máy)</option>
         </select>
-        <span class="hint">Chế độ <strong>🎭 Phòng Thu [V1]</strong> phát <strong>100% tệp thu sẵn VieNeu-TTS v3 (0ms độ trễ)</strong> cho lời gọi đêm, dẫn nhập bình minh và phán quyết; câu chứa tên riêng tự chuyển sang giọng <strong>v3.3</strong>. Mở Laptop bằng <strong>Microsoft Edge</strong> để dùng giọng AI tự nhiên nhất khi ở chế độ v3.3.</span>
+        <span class="hint">Chế độ <strong>🎭 Phòng Thu [V1]</strong> đọc bằng tệp thu sẵn, không cần mạng, cùng một giọng từ đầu tới cuối. Tên người chơi hiện to trên màn hình thay vì đọc thành tiếng. Muốn Bot đọc cả tên thì chọn Giọng trực tuyến.</span>
         <span id="sound-voice-status" class="voice-status" role="status"></span>
       </div>
       <div id="sound-gender-wrap" class="field">
@@ -894,21 +894,24 @@
 
   <dialog id="dialog-rules" closedby="any" aria-labelledby="dialog-rules-title">
     <div class="dialog-header">
-      <h2 id="dialog-rules-title">📖 Luật chơi nhanh (v4.0)</h2>
+      <h2 id="dialog-rules-title">📖 Luật chơi nhanh (v5.4)</h2>
       <button type="button" id="btn-close-rules" class="btn btn-ghost btn-sm" aria-label="Đóng">✕</button>
     </div>
     <div class="dialog-body-stack rules-content">
       <details open>
         <summary>🐺 Game 1: Ma Sói (Laptop làm Quản Trò — 15 vai trò)</summary>
         <ul>
-          <li><strong>Chuẩn bị:</strong> Laptop mở loa đặt giữa bàn. Mọi người mở app Hội Quán trên điện thoại, bấm <strong>Vào phòng</strong> rồi ấn <strong>Sẵn sàng</strong>. Phòng của hội chỉ có một, không cần mã.</li>
-          <li><strong>Lỡ tắt trình duyệt / rớt mạng?</strong> Mở lại app là vào đúng ván đang chơi. Laptop cũng không mất ván khi tải lại trang — chỉ cần chạm để Bot dẫn tiếp.</li>
-          <li><strong>Bầy Sói:</strong> các Sói cùng chạm vào 1 người để chốt nạn nhân. Xem lại diễn biến bất cứ lúc nào ở nút <strong>📜 Nhật ký</strong>.</li>
-          <li><strong>Xem thẻ chống lộ bài:</strong> Nhấn và <strong>GIỮ</strong> vào thẻ bài để lật xem vai trò; thả tay ra thẻ lập tức úp lại!</li>
-          <li><strong>Ban đêm:</strong> Thần Tình Yêu (Đêm 1) → Bảo Vệ → Ma Sói (cùng Sói Đầu Đàn) → Sói Đầu Đàn (1 lần nguyền hóa nạn nhân thành Ma Sói) → Tiên Tri → Thám Tử → Phù Thủy → Pháp Sư Câm → Sát Nhân Độc Hành.</li>
-          <li><strong>Vai mới v4.0:</strong> <strong>Thám Tử</strong> soi 2 người cùng phe hay khác phe; <strong>Pháp Sư Câm</strong> khóa miệng 1 người ban ngày; <strong>Bán Sói</strong> bị Sói cắn sẽ hóa Sói; <strong>Kẻ Báo Thù</strong> bị treo cổ được kéo theo 1 người.</li>
-          <li><strong>Già Làng:</strong> Có 2 mạng trước nanh vuốt Ma Sói (cắn lần đầu chỉ mất giáp). <strong>Thằng Ngố:</strong> Thắng ngay lập tức nếu bị treo cổ ban ngày. <strong>Sát Nhân:</strong> Ám sát mỗi đêm để sống sót cuối cùng!</li>
-          <li><strong>Thợ Săn &amp; Tùy chọn mở rộng:</strong> Thợ Săn chết được nổ súng bắn 1 người; có thể bật thêm <strong>Trưởng Làng (1.5 phiếu)</strong>, <strong>Lời Trăng Trối</strong> và <strong>Chủ đề Cốt truyện</strong> trong Cài đặt ván.</li>
+          <li><strong>Chuẩn bị:</strong> Laptop mở loa đặt giữa bàn. Mọi người mở app trên điện thoại, bấm <strong>Vào phòng</strong> rồi <strong>Sẵn sàng</strong>.</li>
+          <li><strong>Xem thẻ bài:</strong> Nhấn và <strong>GIỮ</strong> để đọc, thả tay là thẻ úp lại. Vai, người yêu, đồng bọn, sổ tay điều tra đều nằm trong thẻ.</li>
+          <li><strong>Bốn phe:</strong> <strong>Dân</strong> thắng khi hết Sói và Sát Nhân. <strong>Sói</strong> thắng khi số Sói bằng hoặc hơn số người còn lại (và không còn Sát Nhân). <strong>Sát Nhân</strong> thắng khi chỉ còn mình với nhiều nhất 1 người. <strong>Thằng Ngố</strong> thắng ngay khi bị treo cổ.</li>
+          <li><strong>Thứ tự ban đêm:</strong> Thần Tình Yêu (Đêm 1) → cả làng xem thẻ (Đêm 1) → Bảo Vệ → Bầy Sói → Sát Nhân → Phù Thủy → Tiên Tri → Thám Tử → Pháp Sư Câm.</li>
+          <li><strong>Tình Nhân, chỉ 2 luật:</strong> một người chết thì người kia chết theo; ai yêu phải Sói thì <strong>hóa Sói</strong>. Không có phe Cặp Đôi riêng.</li>
+          <li><strong>Ba cách hóa Sói:</strong> yêu phải Sói, bị <strong>Sói Đầu Đàn</strong> nguyền, hoặc là <strong>Bán Sói</strong> bị Sói cắn. Hóa Sói là bỏ hẳn vai cũ.</li>
+          <li><strong>Cả làng cùng xem thẻ:</strong> khi có thể có người hóa Sói, Bot mời <strong>tất cả</strong> cùng giữ thẻ để kiểm tra. Ai hóa Sói thì thẻ báo rõ, và không ai nhìn vào đoán ra được.</li>
+          <li><strong>Bị chặn khi nào?</strong> Bảo Vệ chặn được Sói cắn và Sát Nhân đâm, không chặn được Bình Độc. Già Làng có 1 lớp giáp chống Sói. Sói cắn Sát Nhân không chết.</li>
+          <li><strong>Chết kéo theo:</strong> Thợ Săn chết kiểu gì cũng được bắn 1 người. Kẻ Báo Thù chỉ kéo theo 1 người khi bị treo cổ.</li>
+          <li><strong>Hòa phiếu:</strong> bỏ phiếu lại 1 lần giữa những người đang hòa, hòa nữa thì không ai bị treo cổ.</li>
+          <li><strong>Lỡ tắt app hay rớt mạng?</strong> Mở lại là vào đúng ván đang chơi. Laptop tải lại trang cũng không mất ván.</li>
         </ul>
       </details>
       <details>
@@ -934,7 +937,7 @@
       <p class="hint">Chạm vào từng thẻ để xem mô tả. Tất cả vai trò đều có tranh minh họa riêng trên điện thoại khi mở thẻ mật.</p>
       <div id="roles-codex-grid" class="roles-codex-grid"></div>
       <div class="codex-note">
-        <strong>💡 Mẹo cho hội bạn:</strong> Lần đầu chơi nên dùng cấu hình gợi ý tự động. Khi đã quen, hãy thêm Thằng Ngố hoặc Sát Nhân để ván đấu khó đoán hơn!
+        <strong>💡 Mẹo cho hội bạn:</strong> Lần đầu chơi nên dùng bộ gợi ý tự động hoặc bộ “Cơ bản”. Các bộ có sẵn đã được cân bằng theo số người, tự chỉnh tay thì nhớ để ý dòng cảnh báo.
       </div>
       <div class="codex-note">
         <strong>🕵️ Game Gián Điệp:</strong> gồm <strong>Dân Thường</strong>, <strong>Gián Điệp</strong> và <strong>Mr. White</strong> (tùy chọn). Không ai cầm thẻ giấy — mỗi người giữ thẻ mật trên điện thoại của mình.
@@ -990,27 +993,40 @@
   <div id="toast-message" class="toast" popover="manual" role="status" aria-live="polite"></div>
 
   <!-- Internal vendor libraries (100% offline capable) -->
-  <script src="js/vendor/mqtt.min.js?v=4.0" defer></script>
-  <script src="js/vendor/peerjs.min.js?v=4.0" defer></script>
-  <script src="js/vendor/qrcode.js?v=4.0" defer></script>
+  <script src="js/vendor/mqtt.min.js?v=5.4" defer></script>
+  <script src="js/vendor/qrcode.js?v=5.4" defer></script>
 
   <!-- App Scripts -->
-  <script src="js/data-roles.js?v=4.0" defer></script>
-  <script src="js/data-spy.js?v=4.0" defer></script>
-  <script src="js/data-stories.js?v=4.0" defer></script>
-  <script src="js/data.js?v=4.0" defer></script>
-  <script src="js/audio-voicepack.js?v=4.0" defer></script>
-  <script src="js/audio.js?v=4.0" defer></script>
-  <script src="js/network.js?v=4.0" defer></script>
-  <script src="js/fx.js?v=4.0" defer></script>
-  <script src="js/fx-mobile.js?v=4.0" defer></script>
-  <script src="js/stats-awards.js?v=4.0" defer></script>
-  <script src="js/ww-views.js?v=4.0" defer></script>
-  <script src="js/ww-engine.js?v=4.0" defer></script>
-  <script src="js/ww-host-ui.js?v=4.0" defer></script>
-  <script src="js/ww-player-ui.js?v=4.0" defer></script>
-  <script src="js/werewolf.js?v=4.0" defer></script>
-  <script src="js/spy.js?v=4.0" defer></script>
-  <script src="js/app.js?v=4.0" defer></script>
+  <script src="js/data-roles.js?v=5.4" defer></script>
+  <script src="js/data-spy.js?v=5.4" defer></script>
+  <script src="js/data-stories.js?v=5.4" defer></script>
+  <script src="js/data.js?v=5.4" defer></script>
+  <script src="js/ww-rules.js?v=5.4" defer></script>
+  <script src="js/audio-voicepack.js?v=5.4" defer></script>
+  <script src="js/audio.js?v=5.4" defer></script>
+  <script src="js/network.js?v=5.4" defer></script>
+  <script src="js/fx.js?v=5.4" defer></script>
+  <script src="js/fx-mobile.js?v=5.4" defer></script>
+  <script src="js/stats-awards.js?v=5.4" defer></script>
+  <script src="js/ww-views.js?v=5.4" defer></script>
+  <script src="js/ww-engine.js?v=5.4" defer></script>
+  <script src="js/ww-host-ui.js?v=5.4" defer></script>
+  <script src="js/ww-player-ui.js?v=5.4" defer></script>
+  <script src="js/werewolf.js?v=5.4" defer></script>
+  <script src="js/spy.js?v=5.4" defer></script>
+  <script src="js/app.js?v=5.4" defer></script>
+  <script>
+    // Vừa cập nhật phiên bản mà mạng chậm thì có thể thiếu tệp: tự tải lại 1 lần thay vì để app hỏng
+    window.addEventListener('load', function () {
+      var ok = window.AppUI && window.WWRules && window.WWEngine && window.WWPlayerUI && window.WWHostUI && window.RoomNetwork;
+      try {
+        if (ok) sessionStorage.removeItem('hq_reload_once');
+        else if (!sessionStorage.getItem('hq_reload_once')) {
+          sessionStorage.setItem('hq_reload_once', '1');
+          setTimeout(function () { location.reload(); }, 1500);
+        }
+      } catch (e) {}
+    });
+  </script>
 </body>
 </html>

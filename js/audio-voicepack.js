@@ -8,11 +8,15 @@
 
   const KNOWN_PROMPT_KEYS = [
     'game_start',
+    'card_wait',
+    'lovers_check',
+    'sleep_all',
+    'dawn_check',
+    'day_start',
     'night_start',
     'call_cupid',
     'call_guard',
     'call_werewolf',
-    'call_alpha_wolf',
     'call_seer',
     'call_witch',
     'call_serial_killer',
@@ -21,14 +25,12 @@
     'sleep_cupid',
     'sleep_guard',
     'sleep_werewolf',
-    'sleep_alpha_wolf',
     'sleep_seer',
     'sleep_detective',
     'sleep_witch',
     'sleep_spellcaster',
     'sleep_serial_killer',
     'wolf_nudge',
-    'cupid_paired_notice',
     'night_silenced',
     'morning_peaceful',
     'morning_deaths_intro',
@@ -56,7 +58,7 @@
     'resume_day',
     'game_over_werewolf',
     'game_over_villager',
-    'game_over_lovers',
+    'game_over_draw',
     'game_over_serial_killer',
     'game_over_jester',
     'test_voice'
@@ -89,6 +91,8 @@
   let currentOnEnd = null;
   let currentGuardTimer = null;
   let isPaused = false;
+  let loadingSeq = 0; // lượt đọc đang chờ tải tệp
+  let startWhenResumed = null; // tải xong trong lúc tạm dừng thì để dành tới khi chạy tiếp
 
   // Bộ đệm giải mã AudioBuffer theo URL (chỉ lưu khi giải mã thành công)
   const bufferCache = new Map();
@@ -335,7 +339,6 @@
       const sleepRoles = [
         ['thần tình yêu', 'sleep_cupid'],
         ['bảo vệ', 'sleep_guard'],
-        ['sói đầu đàn', 'sleep_alpha_wolf'],
         ['ma sói', 'sleep_werewolf'],
         ['bầy sói', 'sleep_werewolf'],
         ['tiên tri', 'sleep_seer'],
@@ -355,8 +358,23 @@
     ) {
       return { key: 'wolf_nudge', dramaticReveal: false };
     }
-    if (t.includes('thần tình yêu đã se duyên') && !t.includes('nhắm mắt')) {
-      return { key: 'cupid_paired_notice', dramaticReveal: false };
+    if (t.includes('xem mình có được se duyên')) {
+      return { key: 'lovers_check', dramaticReveal: false };
+    }
+    if (t.includes('mọi người đã xem xong')) {
+      return { key: 'sleep_all', dramaticReveal: false };
+    }
+    if (t.includes('kiểm tra thân phận')) {
+      return { key: 'dawn_check', dramaticReveal: false };
+    }
+    if (t.includes('chưa xem thẻ bài')) {
+      return { key: 'card_wait', dramaticReveal: false };
+    }
+    if (t.includes('thảo luận để tìm ra ma sói')) {
+      return { key: 'day_start', dramaticReveal: false };
+    }
+    if (t.includes('ván này hòa')) {
+      return { key: 'game_over_draw', dramaticReveal: false };
     }
 
     // Gọi thức dậy từng vai trò (hỗ trợ cả 4 chủ đề cốt truyện)
@@ -365,10 +383,6 @@
     }
     if (t.includes('bảo vệ ơi') || t.includes('người gác đêm ơi') || t.includes('vệ sĩ tận tụy ơi')) {
       return { key: 'call_guard', dramaticReveal: false };
-    }
-    // Bắt buộc kiểm tra Sói Đầu Đàn TRƯỚC Ma Sói / Bầy Sói
-    if (t.includes('sói đầu đàn') || t.includes('chủ nhân bóng tối đầu đàn')) {
-      return { key: 'call_alpha_wolf', dramaticReveal: false };
     }
     if (
       t.includes('ma sói ơi') ||
@@ -515,9 +529,6 @@
     if ((t.includes('kết thúc') || t.includes('chiến thắng') || t.includes('thắng')) && t.includes('thằng ngố')) {
       return { key: 'game_over_jester', dramaticReveal: false };
     }
-    if ((t.includes('kết thúc') || t.includes('chiến thắng') || t.includes('thắng')) && t.includes('cặp đôi')) {
-      return { key: 'game_over_lovers', dramaticReveal: false };
-    }
     if ((t.includes('kết thúc') || t.includes('chiến thắng') || t.includes('thắng')) && (t.includes('sát nhân') || t.includes('sát thủ'))) {
       return { key: 'game_over_serial_killer', dramaticReveal: false };
     }
@@ -551,6 +562,8 @@
     playSeq += 1;
     clearGuardTimer();
     isPaused = false;
+    loadingSeq = 0;
+    startWhenResumed = null;
     currentBuffer = null;
     currentOffsetSec = 0;
     currentOnEnd = null;
@@ -735,13 +748,20 @@
 
     // Kênh 1 (ưu tiên): Web Audio API AudioBuffer — không bị chặn autoplay trên các nhịp chờ bất đồng bộ
     if (sharedAudioCtx && typeof fetch === 'function') {
-      loadDecodedBuffer(audioUrl).then((buf) => {
+      loadingSeq = seq;
+      const begin = (buf) => {
         if (seq !== playSeq) return;
+        if (isPaused) {
+          startWhenResumed = () => begin(buf);
+          return;
+        }
+        loadingSeq = 0;
         if (buf && startBufferPlayback(buf, 0, rate, seq, onStart, onEnd)) {
           return;
         }
         playViaAudioElement(audioUrl, rate, seq, onStart, onEnd, onError);
-      });
+      };
+      loadDecodedBuffer(audioUrl).then(begin);
       return;
     }
 
@@ -751,6 +771,10 @@
 
   function pauseAll() {
     if (isPaused) return;
+    if (loadingSeq && loadingSeq === playSeq) {
+      isPaused = true;
+      return;
+    }
     if (currentSource && sharedAudioCtx && currentBuffer) {
       isPaused = true;
       clearGuardTimer();
@@ -779,6 +803,13 @@
 
   function resumeAll() {
     if (!isPaused) return;
+    if (loadingSeq && loadingSeq === playSeq) {
+      isPaused = false;
+      const start = startWhenResumed;
+      startWhenResumed = null;
+      if (start) start();
+      return;
+    }
     const seq = playSeq;
 
     if (currentBuffer && sharedAudioCtx && typeof currentOnEnd === 'function') {

@@ -58,6 +58,21 @@ window.WWViews = (() => {
       : 'Chạm vào người bạn muốn cắn đêm nay.'));
     root.appendChild(head);
 
+    // Sói Đầu Đàn: bật Nguyền ngay trong lượt săn. Đồng bọn chỉ thấy trạng thái.
+    if (vm.canCurse) {
+      const curseBtn = el('button', 'btn btn-block wwv-curse-btn ' + (vm.curse ? 'btn-danger' : 'btn-secondary'),
+        vm.curse ? '🩸 ĐANG BẬT NGUYỀN: con mồi sẽ hóa Sói (chạm để tắt)' : '🩸 Nguyền con mồi đêm nay (còn 1 lần)');
+      curseBtn.type = 'button';
+      curseBtn.disabled = !!vm.paused;
+      curseBtn.setAttribute('aria-pressed', vm.curse ? 'true' : 'false');
+      curseBtn.addEventListener('click', () => {
+        if (handlers && typeof handlers.onCurse === 'function') handlers.onCurse(!vm.curse);
+      });
+      root.appendChild(curseBtn);
+    } else if (vm.curse) {
+      root.appendChild(el('div', 'wwv-curse-note', '🩸 Sói Đầu Đàn đang bật NGUYỀN: con mồi sẽ hóa Sói thay vì chết.'));
+    }
+
     const lock = vm.lock && vm.lock.targetId ? vm.lock : null;
     const byId = {};
     candidates.forEach((c) => { byId[c.id] = c; });
@@ -68,9 +83,9 @@ window.WWViews = (() => {
       banner.setAttribute('role', 'status');
       const txt = el('div', 'wwv-lock-text');
       const countEl = el('strong', 'wwv-lock-count');
-      txt.appendChild(document.createTextNode('✅ Cả bầy đã thống nhất cắn '));
+      txt.appendChild(document.createTextNode(vm.curse ? '✅ Cả bầy đã thống nhất NGUYỀN ' : '✅ Cả bầy đã thống nhất cắn '));
       txt.appendChild(el('strong', '', target ? target.name : 'con mồi'));
-      txt.appendChild(document.createTextNode(' — '));
+      txt.appendChild(document.createTextNode(', '));
       const tail = el('span', 'wwv-lock-tail');
       tail.appendChild(document.createTextNode('tự chốt sau '));
       tail.appendChild(countEl);
@@ -95,17 +110,9 @@ window.WWViews = (() => {
     }
 
     if (!candidates.length) {
-      root.appendChild(el('div', 'wwv-empty-box', 'Không còn con mồi hợp lệ.'));
+      root.appendChild(el('div', 'wwv-empty-box', 'Không còn ai để cắn.'));
       container.appendChild(root);
       return;
-    }
-
-    // Cảnh báo người yêu đặt TRÊN lưới nút để Sói thấy ngay, không phải cuộn xuống.
-    const loverCand = candidates.find((c) => c && c.isMyLover);
-    if (loverCand) {
-      const warn = el('div', 'wwv-lover-warn');
-      strongText(warn, '💘 ', loverCand.name, ' là người yêu của bạn — nếu họ chết, bạn cũng chết theo!');
-      root.appendChild(warn);
     }
 
     const grid = el('div', 'wwv-wolf-grid' + (candidates.length > 6 ? ' wwv-wolf-grid-many' : ''));
@@ -156,10 +163,6 @@ window.WWViews = (() => {
       btn.appendChild(body);
 
       btn.appendChild(el('span', 'wwv-wolf-count', n + '/' + wolfCount));
-      if (c.isMyLover) {
-        btn.classList.add('wwv-is-lover');
-        btn.appendChild(el('span', 'wwv-lover-ribbon', '💘'));
-      }
       btn.addEventListener('click', () => onPick(c.id));
       grid.appendChild(btn);
     });
@@ -168,46 +171,42 @@ window.WWViews = (() => {
   }
 
   /* ---------- 2. secretExtras ---------- */
+  // Mọi thứ riêng tư nằm ở đây và chỉ hiện khi đang GIỮ thẻ bài.
   function secretExtras(container, vm) {
     clear(container);
     if (!container) return;
     vm = vm || {};
     const teammates = arr(vm.teammates);
     const lover = vm.lover || null;
-    const converted = !!vm.converted;
-    if (!lover && !converted && !teammates.length) {
-      container.hidden = true;
-      return;
-    }
-    container.hidden = false;
+    const news = vm.news && vm.news.title ? vm.news : null;
+    const notes = vm.notes || {};
     const root = el('div', 'wwv-extras');
 
-    if (lover) {
-      const p = el('div', 'wwv-extra wwv-extra-lover');
-      p.appendChild(el('div', 'wwv-extra-title', '💘 BẠN ĐÃ ĐƯỢC SE DUYÊN'));
-      const row = el('div', 'wwv-extra-row');
-      row.appendChild(avatar(lover.avatarId, 'avatar-lg'));
-      const info = el('div', 'wwv-extra-info');
-      info.appendChild(el('div', 'wwv-extra-name', lover.name));
-      info.appendChild(el('div', 'wwv-extra-role', (lover.roleIcon || '') + ' ' + (lover.roleName || '')));
-      row.appendChild(info);
-      p.appendChild(row);
-      if (lover.alive === false) {
-        p.appendChild(el('div', 'wwv-extra-rule wwv-extra-dead', '💔 Người yêu đã mất'));
-      } else {
-        p.appendChild(el('div', 'wwv-extra-rule', lover.sameSide
-          ? 'Hai bạn cùng phe. Một người chết, người kia chết theo. Ban đêm vẫn ngủ/thức đúng theo vai gốc của mình.'
-          : 'Hai bạn KHÁC PHE → thành phe Cặp Đôi: thắng khi 2 bạn sống sót cuối cùng (1 người chết, người kia chết theo). Lưu ý: Tình nhân với Sói KHÔNG thức dậy cùng bầy Sói!'));
-      }
+    // Tin mới nhất: hiện to nhất, trên cùng
+    if (news) {
+      const p = el('div', 'wwv-extra wwv-news wwv-news-' + (news.tone || 'none'));
+      p.appendChild(el('div', 'wwv-news-title', news.title));
+      arr(news.lines).forEach((line) => p.appendChild(el('div', 'wwv-news-line', line)));
       root.appendChild(p);
     }
 
-    if (converted) {
+    // Đã hóa Sói từ trước: nhắc lại cho khỏi quên
+    if (vm.converted && !(news && news.tone === 'wolf')) {
       const p = el('div', 'wwv-extra wwv-extra-cursed');
-      const convertedTitle = vm.convertedReason === 'cursed'
-        ? '🌘 Dòng máu Bán Sói đã THỨC TỈNH — từ giờ bạn là MA SÓI!'
-        : '🩸 Bạn đã bị Sói Đầu Đàn NGUYỀN — từ giờ bạn là MA SÓI!';
-      p.appendChild(el('div', 'wwv-extra-title', convertedTitle));
+      p.appendChild(el('div', 'wwv-extra-title', '🐺 Bạn đã hóa MA SÓI' + (vm.startRoleName ? ' (trước là ' + vm.startRoleName + ')' : '')));
+      root.appendChild(p);
+    }
+
+    if (lover && !(news && news.aboutLover)) {
+      const p = el('div', 'wwv-extra wwv-extra-lover');
+      const row = el('div', 'wwv-extra-row');
+      row.appendChild(avatar(lover.avatarId, 'avatar-lg'));
+      const info = el('div', 'wwv-extra-info');
+      info.appendChild(el('div', 'wwv-extra-name', '💘 Người yêu: ' + lover.name));
+      info.appendChild(el('div', 'wwv-extra-rule' + (lover.alive === false ? ' wwv-extra-dead' : ''),
+        lover.alive === false ? '💔 Đã mất' : 'Một người chết, người kia chết theo.'));
+      row.appendChild(info);
+      p.appendChild(row);
       root.appendChild(p);
     }
 
@@ -225,7 +224,36 @@ window.WWViews = (() => {
       p.appendChild(list);
       root.appendChild(p);
     }
-    container.appendChild(root);
+
+    // Trạng thái riêng của vai
+    const status = [];
+    if (typeof notes.armor === 'boolean') status.push(notes.armor ? '🛡️ Giáp còn nguyên' : '💥 Giáp đã vỡ: Sói cắn nữa là chết');
+    if (notes.potions) {
+      status.push(notes.potions.save ? '💚 Còn Bình Cứu' : '💚 Hết Bình Cứu');
+      status.push(notes.potions.poison ? '☠️ Còn Bình Độc' : '☠️ Hết Bình Độc');
+    }
+    if (typeof notes.curseLeft === 'boolean') status.push(notes.curseLeft ? '🩸 Còn 1 lần Nguyền' : '🩸 Đã dùng quyền Nguyền');
+    if (status.length) {
+      const p = el('div', 'wwv-extra wwv-extra-status');
+      status.forEach((s) => p.appendChild(el('span', 'wwv-chip', s)));
+      root.appendChild(p);
+    }
+
+    // Sổ tay điều tra
+    const seer = arr(notes.seer);
+    const det = arr(notes.detective);
+    if (seer.length || det.length) {
+      const p = el('div', 'wwv-extra wwv-extra-notes');
+      p.appendChild(el('div', 'wwv-extra-title', '📒 Sổ tay của bạn'));
+      seer.forEach((e) => p.appendChild(el('div', 'wwv-note-line' + (e.isWolf ? ' wwv-note-wolf' : ''),
+        'Đêm ' + e.night + ': ' + e.name + (e.isWolf ? ' 🐺 LÀ SÓI' : ' ✅ không phải Sói'))));
+      det.forEach((e) => p.appendChild(el('div', 'wwv-note-line' + (e.same ? '' : ' wwv-note-diff'),
+        'Đêm ' + e.night + ': ' + e.a + ' & ' + e.b + (e.same ? ' ✅ cùng phe' : ' ⚠️ khác phe'))));
+      root.appendChild(p);
+    }
+
+    container.hidden = !root.childNodes.length;
+    if (root.childNodes.length) container.appendChild(root);
   }
 
   /* ---------- 3. confirmBar ---------- */
@@ -239,19 +267,25 @@ window.WWViews = (() => {
     }
     const btn = el('button', 'btn btn-lg btn-block btn-' + tone, opts.label || 'Xác nhận');
     btn.type = 'button';
-    let fired = false;
     if (opts.enabled) {
       btn.classList.add('btn-attention', 'wwv-attention');
     } else {
       btn.disabled = true;
     }
     btn.addEventListener('click', () => {
-      if (fired || btn.disabled) return;
-      fired = true;
+      if (btn.disabled) return;
+      const label = btn.textContent;
       btn.disabled = true;
       btn.classList.remove('btn-attention', 'wwv-attention');
       btn.textContent = '⏳ Đang gửi…';
       if (typeof bar._onConfirm === 'function') bar._onConfirm();
+      // Mạng rớt đúng lúc bấm thì mở lại nút để bấm lần nữa, không để kẹt cả ván
+      setTimeout(() => {
+        if (!bar.isConnected || btn.textContent !== '⏳ Đang gửi…') return;
+        btn.disabled = false;
+        btn.textContent = label;
+        btn.classList.add('btn-attention', 'wwv-attention');
+      }, 4000);
     });
     bar.appendChild(btn);
     if (container) container.appendChild(bar);
@@ -273,6 +307,7 @@ window.WWViews = (() => {
     if (!container) return;
     vm = vm || {};
     const phase = vm.phase;
+    const voteOpen = phase === 'DAY' && vm.voteOpen !== false;
     const players = arr(vm.players);
     const alive = players.filter((p) => p.alive !== false).length;
     const root = el('div', 'wwv-board');
@@ -294,7 +329,7 @@ window.WWViews = (() => {
       if (offline) tile.classList.add('wwv-tile-offline');
       if (phase === 'LOBBY' && !dead) tile.classList.add(p.ready ? 'wwv-tile-ready' : 'wwv-tile-notready');
       const votes = p.votesAgainst || 0;
-      if (phase === 'DAY' && !dead && votes > 0 && votes === maxVotes) tile.classList.add('wwv-tile-top');
+      if (voteOpen && !dead && votes > 0 && votes === maxVotes) tile.classList.add('wwv-tile-top');
 
       const av = el('div', 'wwv-tile-av');
       av.appendChild(avatar(p.avatarId, 'avatar-lg'));
@@ -313,11 +348,12 @@ window.WWViews = (() => {
       tile.appendChild(nm);
 
       let status = '';
-      if (dead) status = p.deathNote || 'Đã chết';
+      if (dead) status = (p.roleId ? role(p.roleId).icon + ' ' + role(p.roleId).name + ' • ' : '') + (p.deathNote || 'Đã chết');
       else if (offline) status = 'Mất kết nối';
       else if (phase === 'LOBBY') status = p.ready ? '✅ Sẵn sàng' : '⏳ Chưa sẵn sàng';
-      else if (phase === 'DAY' && p.voted) status = '🗳️ Đã vote';
-      else if (phase === 'DAY') status = 'Đang suy nghĩ…';
+      else if (vm.cardCheck) status = p.checkedCard || p.isDemo ? '✅ Đã xem thẻ' : '👁️ Chưa xem thẻ';
+      else if (voteOpen && p.voted) status = '🗳️ Đã bỏ phiếu';
+      else if (voteOpen) status = 'Đang suy nghĩ…';
       else status = 'Còn sống';
       const st = el('div', 'wwv-tile-status', status);
       if (offline) st.classList.add('wwv-status-off');
@@ -333,18 +369,16 @@ window.WWViews = (() => {
   }
 
   /* ---------- 5. gameOverBoard ---------- */
-  const WOLF_IDS = ['werewolf', 'alpha_wolf'];
-  const THIRD_IDS = ['jester', 'serial_killer'];
   function factionOf(roleId) {
-    if (WOLF_IDS.indexOf(roleId) >= 0) return 'werewolf';
-    if (THIRD_IDS.indexOf(roleId) >= 0) return 'third';
-    return 'villager';
+    return window.WWRules ? window.WWRules.sideOf(roleId) : role(roleId).team;
   }
   const FACTION_TITLE = {
-    werewolf: '🐺 Phe Ma Sói',
+    werewolf: '🐺 Bầy Sói',
     villager: '🧑‍🌾 Phe Dân Làng',
-    third: '🎭 Phe Thứ 3'
+    serial_killer: '🗡️ Sát Nhân (một mình)',
+    jester: '🃏 Thằng Ngố (một mình)'
   };
+  const CONVERT_LABEL = { love: 'hóa Sói vì yêu Sói', alpha: 'bị Sói Đầu Đàn nguyền', cursed: 'bị Sói cắn nên hóa Sói' };
 
   function gameOverBoard(container, vm) {
     clear(container);
@@ -357,9 +391,9 @@ window.WWViews = (() => {
     if (vm.winnerSub) hero.appendChild(el('div', 'wwv-go-sub', vm.winnerSub));
     root.appendChild(hero);
 
-    const groups = { werewolf: [], villager: [], third: [] };
-    players.forEach((p) => groups[factionOf(p.roleId)].push(p));
-    const order = ['villager', 'werewolf', 'third'];
+    const groups = { werewolf: [], villager: [], serial_killer: [], jester: [] };
+    players.forEach((p) => (groups[factionOf(p.roleId)] || groups.villager).push(p));
+    const order = ['villager', 'werewolf', 'serial_killer', 'jester'];
     order.sort((a, b) => {
       const wa = groups[a].some((p) => p.won) ? 1 : 0;
       const wb = groups[b].some((p) => p.won) ? 1 : 0;
@@ -401,7 +435,7 @@ window.WWViews = (() => {
     if (p.isLover) badges.appendChild(el('span', 'wwv-badge wwv-badge-lover', '💘 Cặp đôi'));
     body.appendChild(badges);
     if (p.startRoleId && p.startRoleId !== p.roleId) {
-      body.appendChild(el('div', 'wwv-rcard-start', 'Ban đầu: ' + role(p.startRoleId).name));
+      body.appendChild(el('div', 'wwv-rcard-start', 'Ban đầu là ' + role(p.startRoleId).name + (CONVERT_LABEL[p.convertedReason] ? ', ' + CONVERT_LABEL[p.convertedReason] : '')));
     }
     card.appendChild(body);
     return card;
@@ -421,7 +455,7 @@ window.WWViews = (() => {
     root.appendChild(banner);
     if (me) {
       root.appendChild(el('div', 'wwv-pgo-me ' + (me.won ? 'wwv-pgo-won' : 'wwv-pgo-lost'),
-        me.won ? '🎉 Bạn đã THẮNG!' : '😵 Bạn đã thua ván này'));
+        me.won ? '🎉 Bạn đã THẮNG!' : vm.winner === 'draw' ? '🤝 Ván hòa, không ai thắng' : '😵 Bạn đã thua ván này'));
     }
     const list = el('div', 'wwv-pgo-list');
     players.forEach((p) => {
@@ -435,7 +469,8 @@ window.WWViews = (() => {
       const nm = el('div', 'wwv-pgo-name', p.name);
       if (p.id === vm.myId) nm.appendChild(el('span', 'wwv-me-tag', 'Bạn'));
       info.appendChild(nm);
-      info.appendChild(el('div', 'wwv-pgo-role', (r.icon || '') + ' ' + r.name));
+      info.appendChild(el('div', 'wwv-pgo-role', (r.icon || '') + ' ' + r.name +
+        (p.startRoleId && p.startRoleId !== p.roleId ? ' (ban đầu là ' + role(p.startRoleId).name + ')' : '')));
       info.appendChild(el('div', 'wwv-pgo-state', p.alive === false ? '💀 ' + (p.deathNote || 'Đã chết') : '❤️ Sống sót'));
       row.appendChild(info);
       const marks = el('div', 'wwv-pgo-marks');

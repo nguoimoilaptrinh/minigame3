@@ -172,6 +172,34 @@
 .wwv-chip .avatar-badge { width: 30px; height: 30px; font-size: 1rem; }
 .wwv-chip-dead { opacity: 0.55; filter: grayscale(1); }
 
+/* ---------- Tin riêng, trạng thái và sổ tay trong thẻ bài (v5.0) ---------- */
+.wwv-news { padding: 14px 12px; border: 2px solid rgba(148, 163, 184, 0.55); background: rgba(10, 12, 24, 0.86); }
+.wwv-news-title { font-size: clamp(1.15rem, 5vw, 1.45rem); font-weight: 900; line-height: 1.25; }
+.wwv-news-line { margin-top: 6px; font-size: 0.95rem; line-height: 1.42; color: #f1f5f9; }
+.wwv-news-none { border-color: rgba(52, 211, 153, 0.7); }
+.wwv-news-wolf { border-color: #f87171; background: linear-gradient(135deg, rgba(153, 27, 27, 0.96), rgba(69, 10, 10, 0.96)); }
+.wwv-news-love { border-color: #fda4af; background: linear-gradient(135deg, rgba(190, 24, 93, 0.94), rgba(131, 24, 67, 0.96)); }
+.wwv-news-pack { border-color: rgba(248, 113, 113, 0.8); }
+.wwv-news-armor { border-color: #fbbf24; }
+.wwv-extra-status { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; padding: 6px; }
+.wwv-extra-status .wwv-chip { padding: 4px 12px; font-size: 0.88rem; }
+.wwv-extra-notes { background: rgba(10, 12, 24, 0.86); border: 1px solid rgba(167, 139, 250, 0.6); }
+.wwv-note-line { margin-top: 4px; font-size: 0.94rem; line-height: 1.35; text-align: left; }
+.wwv-note-wolf { color: #fca5a5; font-weight: 800; }
+.wwv-note-diff { color: #fde68a; }
+
+/* Sói Đầu Đàn bật Nguyền ngay trong lượt săn */
+.wwv-curse-btn { min-height: 56px; white-space: normal; line-height: 1.25; font-weight: 800; }
+.wwv-curse-note {
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(248, 113, 113, 0.6);
+  background: rgba(127, 29, 29, 0.35);
+  color: #fecaca;
+  font-weight: 700;
+  text-align: center;
+}
+
 /* ---------- Confirm bar ---------- */
 .wwv-confirm-bar {
   position: sticky;
@@ -218,7 +246,6 @@
   border-radius: 50%;
   background: var(--danger);
   border: 2px solid #0b1020;
-  animation: wwvGlow 1.4s ease-in-out infinite;
 }
 .wwv-tile-name { font-size: 1.15rem; font-weight: 800; max-width: 100%; overflow-wrap: anywhere; line-height: 1.2; }
 .wwv-tag-bot,

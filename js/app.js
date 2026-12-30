@@ -521,6 +521,7 @@ window.AppUI = (() => {
   let beaconSeen = false;
   let pendingJoin = false;
   let pendingJoinTimer = null;
+  let beaconWatch = null;
   let gateActive = false;
   let refreshHomeProfileFn = () => {};
 
@@ -1179,7 +1180,11 @@ window.AppUI = (() => {
     ROLE_REVEAL: 'chia vai',
     NIGHT: 'ban đêm',
     DAY: 'ban ngày',
+    CARD_CHECK: 'xem thẻ bài',
     HUNTER_REVENGE: 'Thợ Săn bắn',
+    SHERIFF_ELECTION: 'bầu Trưởng Làng',
+    SHERIFF_TRANSFER: 'trao huy hiệu',
+    LAST_WORDS: 'lời trăng trối',
     GAME_OVER: 'kết thúc ván',
     PLAYING: 'đang chơi',
     VOTING: 'đang vote'
@@ -1279,7 +1284,8 @@ window.AppUI = (() => {
     }
     renderHomeStatus();
     try {
-      window.RoomNetwork.watchBeacon(onBeacon);
+      beaconWatch = window.RoomNetwork.watchBeacon(onBeacon);
+      if (getSession()?.role === 'player') beaconWatch.seek(); // đang chơi dở: tìm bằng mọi đường
     } catch (_) {}
   }
 
@@ -1530,6 +1536,7 @@ window.AppUI = (() => {
         return;
       }
       pendingJoin = true;
+      beaconWatch?.seek();
       renderHomeStatus();
       if (submitBtn) submitBtn.disabled = true;
       clearTimeout(pendingJoinTimer);
@@ -1538,8 +1545,11 @@ window.AppUI = (() => {
         pendingJoin = false;
         if (submitBtn) submitBtn.disabled = false;
         renderHomeStatus();
-        errEl.textContent = 'Chưa thấy phòng nào đang mở. Nhờ người cầm laptop bấm "Mở phòng", rồi bấm Vào phòng lại nhé!';
-      }, 10000);
+        errEl.textContent =
+          beaconWatch && !beaconWatch.isUp()
+            ? 'Mạng này không cho tìm phòng. Bạn thử tắt Wi-Fi, dùng 4G rồi bấm Vào phòng lại nhé!'
+            : 'Chưa thấy phòng nào đang mở. Nhờ người cầm laptop bấm "Mở phòng", rồi bấm Vào phòng lại nhé!';
+      }, 16000);
       // Mở khóa nút khi đã vào được
       const unlock = setInterval(() => {
         if (!pendingJoin) {

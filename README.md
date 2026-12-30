@@ -1,85 +1,99 @@
-# 🌙 Ma Sói — Hội Quán Party Game (v3.3)
+# 🌙 Ma Sói — Hội Quán Party Game (v5.4)
 
-Ứng dụng web chơi nhóm **5–10 người** tại nhà — **tất cả mọi người đều là người chơi**, Bot làm Quản Trò, **miễn phí 100%** khi đăng lên **GitHub Pages**. Gồm 2 game: **Ma Sói** và **Gián Điệp**.
+Ứng dụng web chơi nhóm **5–16 người** tại nhà: **tất cả đều là người chơi**, Bot làm Quản Trò, **miễn phí 100%** khi đăng lên **GitHub Pages**. Gồm 2 game: **Ma Sói** và **Gián Điệp**.
 
-> **v3.2 — "Một phòng, không bao giờ mất ván"**: cả hội dùng chung **một phòng cố định**, không còn mã phòng. Rớt mạng, lỡ tắt trình duyệt hay máy Quản Trò lỡ F5 đều vào lại đúng ván đang chơi.
+Đặt laptop giữa bàn mở loa, mỗi người cầm điện thoại. Cả hội dùng chung **một phòng cố định**, không cần mã. Rớt mạng, tắt trình duyệt hay laptop lỡ F5 đều vào lại đúng ván đang chơi.
 
 ---
 
-## ✨ Có gì mới ở v3.3
+## 📡 Có gì mới ở v5.4: mạng chặn vẫn vào được phòng
 
-- **⚙️ Cài đặt ván** (phòng chờ của máy Quản Trò, dưới phần cấu hình vai trò — nhớ lại cho các ván sau, nút *Mặc định* để trả về ban đầu):
-  - **⏰ Giới hạn thời gian bỏ phiếu ban ngày**: Không giới hạn *(mặc định)* / 1 / 1,5 / 2 / 3 / 5 phút. Hết giờ Bot chốt theo phiếu hiện có; còn 30 giây Bot nhắc; đồng hồ hiện trên laptop và điện thoại.
-  - **🤝 Khi hòa phiếu**: bỏ phiếu lại 1 lần *(mặc định)* hoặc không ai bị treo cổ.
-  - **⚖️ Chốt phiếu**: tự chốt khi mọi người đã vote *(mặc định)* hoặc Quản Trò tự bấm chốt.
-  - **🌙 Nhịp đêm**: Nhanh / Vừa *(mặc định)* / Chậm.
-- **Đêm khó đoán hơn**: vai đã chết (hoặc bot thử nghiệm) giờ "suy nghĩ" một khoảng ngẫu nhiên 5–15 giây (tùy vai) thay vì 2–7 giây cố định; người còn sống bấm quá nhanh cũng phải chờ tối thiểu một nhịp — không còn đoán được vai nào đã chết nhờ tốc độ Bot chuyển lượt.
-- **Lật thẻ không còn tiếng động** (Ma Sói lẫn Gián Điệp) để không lộ ai đang xem vai.
+- Điện thoại tìm phòng bằng ba đường: máy chủ chính, máy chủ dự phòng của hãng khác, rồi gọi thẳng laptop qua cổng 443. Mạng chặn đường này thì app tự sang đường kia, không cần bấm gì.
+- Máy chủ chính hỏng giữa ván: điện thoại tự nối lại sau khoảng 5–10 giây, ván chơi tiếp.
+- Mạng chặn hết cả ba đường thì app nói rõ và gợi ý dùng 4G.
+- Lúc bình thường điện thoại vẫn chỉ dùng một đường, không tốn thêm pin.
 
-## Có gì mới ở v3.2
+## ⚡ Có gì mới ở v5.3: nhẹ và nhanh hơn
 
-### 🚪 Một phòng cố định — luôn vào lại được
-- **Không còn mã phòng 4 số.** Laptop bấm *Mở phòng*, điện thoại mở app bấm **Vào phòng** là xong.
-- **Điện thoại nhớ bạn là ai**: rớt mạng, khoá màn hình, lỡ tắt trình duyệt → mở lại app là tự vào đúng ván, đúng vai.
-- **Máy Quản Trò không bao giờ tự reset ván**: lỡ F5 / tắt trình duyệt / rớt mạng → mở lại, chạm **"▶ Chạm để Bot tiếp tục dẫn ván"** là Bot dẫn tiếp từ đúng bước đang dở. Ván chỉ kết thúc khi bấm **🔄 Reset ván** hoặc **Thoát** (có hỏi xác nhận).
-- Đổi điện thoại giữa ván: vào lại bằng **đúng tên cũ** là nhận lại vai.
-- Quản Trò chuyển Ma Sói ↔ Gián Điệp thì điện thoại tự chuyển theo.
+- Lần đầu mở app chỉ tải khoảng một nửa so với trước (hết cảnh tải mỗi tệp hai lần, icon nhẹ hơn 3–4 lần).
+- Máy chủ phông chữ Google có nghẽn thì app vẫn hiện ngay, không trắng màn hình.
+- Trong ván, laptop và điện thoại làm việc ít hơn hẳn lúc đứng yên nên mát máy và đỡ hao pin.
+- Bấm Bắt đầu xong, màn hình laptop tự kéo lên đầu để cả bàn thấy lời Bot.
+
+## 🌙 Có gì mới ở v5.2: Quản Trò bấm thì đêm mới xuống
+
+- Chia vai xong, Bot chờ. Ai cũng đọc kỹ vai của mình rồi Quản Trò bấm **Bắt đầu Đêm 1**.
+- Xem thẻ sau khi se duyên: Quản Trò bấm **Cho cả làng nhắm mắt lại**.
+- Hết ngày (treo cổ xong hoặc không treo ai): Quản Trò bấm **Bắt đầu Đêm 2, 3...**
+- Các bước khác Bot vẫn tự dẫn như cũ.
+
+## 🔧 Có gì mới ở v5.1: sửa lỗi sau đợt rà soát độc lập
+
+Luật chơi giữ nguyên như v5.0. Mỗi lỗi dưới đây đều đã tái hiện được, sửa tận gốc và có bài kiểm riêng.
+
+- **Người đã chết** không còn thấy màn hình ban ngày bị nhân lên nhiều lần.
+- **Trùng tên không chiếm được chỗ.** Khóa màn hình vài chục giây không còn bị người trùng tên lấy mất vai. Đổi điện thoại giữa ván thì dùng đúng tên cũ và chờ khoảng 1 phút.
+- **Nhẹ mạng hơn nhiều.** Một lần bấm nút không còn khiến mọi điện thoại tải lại cả phòng. Ảnh tự chụp chỉ gửi một lần.
+- **Tạm dừng là đứng yên hẳn**, kể cả khi Bot đang nói dở, đang tải giọng hoặc đã tắt giọng.
+- **Mời ai ra khỏi phòng** thì họ ở ngoài thật, muốn vào lại phải tự bấm. **Vào giữa ván** thì xem ké, về phòng chờ là tự có tên.
+- **Chốt treo cổ** luôn đúng người đang hiện trong hộp xác nhận. Có người vừa đổi phiếu thì Bot hỏi lại.
+- **Một Sói mất mạng** không còn làm cả bầy mất lượt cắn.
+- **Cập nhật phiên bản** không còn bị lẫn tệp cũ với tệp mới khi mạng yếu.
+- Bảng Phong Thần cộng đúng điểm cho người bỏ phiếu trúng Sói ở ngày cuối.
+
+## 🐺 Có gì mới ở v5.0: viết lại luật Ma Sói
+
+Bản này gom toàn bộ luật về một chỗ, bỏ hết mâu thuẫn giữa chữ hướng dẫn và cách máy chạy. Luật đầy đủ kèm bảng "đòn nào chặn được đòn nào": [docs/LUAT-MA-SOI.md](docs/LUAT-MA-SOI.md).
+
+- **💘 Tình Nhân chỉ còn 2 luật.** Một người chết thì người kia chết theo. Ai yêu phải Sói thì **hóa Sói**. Bỏ hẳn "phe Cặp Đôi".
+- **👁️ Ai hóa Sói cũng biết ngay mà không bị lộ.** Bot mời **cả làng** cùng giữ thẻ bài để kiểm tra. Thẻ của người hóa Sói ghi rõ lý do và tên đồng bọn, thẻ của người khác ghi "không có gì thay đổi".
+- **🩸 Sói Đầu Đàn nguyền ngay trong lượt săn**, không còn lượt riêng, đêm ngắn hơn. Nguyền không thành thì vẫn còn quyền.
+- **🧪 Phù Thủy chỉ được báo người thật sự sắp chết**, dù do Sói hay Sát Nhân, nên không bao giờ phí Bình Cứu.
+- **🗡️ Sát Nhân** bị Bảo Vệ chặn được, nhưng Sói cắn không chết. Thắng khi chỉ còn mình với nhiều nhất 1 người.
+- **📒 Sổ tay điều tra.** Tiên Tri và Thám Tử xem lại được mọi kết quả cũ trong thẻ bài. Tiên Tri được soi lại người cũ.
+- **🎭 Hé lộ kịch tính.** Bot đọc "Người thiệt mạng là…" rồi tên mới hiện, cả bàn biết cùng một lúc.
+- **🔁 Hòa phiếu** thì bỏ phiếu lại giữa những người đang hòa.
+- **⚖️ Bộ bài cân bằng sẵn** cho từng số người từ 5 đến 16, đã đo bằng hàng chục nghìn ván mô phỏng.
+- **🃏 Tùy chọn "Lật vai khi chết"** trong Cài đặt ván (mặc định tắt).
+- **🤫 Ban đêm điện thoại không rung, không kêu.** Loa laptop cũng không phát tiếng lộ việc Phù Thủy vừa cứu hay vừa giết.
+- **⏭️ Không còn kẹt ván.** Ai hết pin thì Bot nhắc 2 lần rồi bỏ lượt sau 2 phút rưỡi.
+
+## Cách chơi nhanh
+
+1. Laptop bấm **Mở phòng Ma Sói**. Điện thoại mở app, bấm **Vào phòng** rồi **Sẵn sàng**.
+2. Nhấn và **GIỮ** thẻ bài để xem vai, thả tay là thẻ úp lại.
+3. Đêm nhắm mắt nghe Bot gọi. Ngày thảo luận rồi bỏ phiếu trên điện thoại.
+
+Mở nút **📖 Luật chơi** hoặc **🎭 Vai trò** trong app để đọc luật và nghe hướng dẫn từng vai.
 
 ### 📲 Lưu app ra màn hình chính iPhone
-- Mở link bằng **Safari** → nút **Chia sẻ** → **Thêm vào Màn hình chính**. App hiện với icon và tên **"Ma Sói"**, mở toàn màn hình như app thật.
-
-### 🐺 Ma Sói dễ chơi hơn
-- **Bầy Sói chọn mồi bằng cách "nạp màu" nút**: mỗi Sói chạm tên con mồi, nút tô màu dần; cả bầy chạm trùng một người thì nút đầy màu và tự chốt sau 3 giây. Không cần nút xác nhận.
-- **Nút xác nhận nhấp nháy** và luôn ghim ở đáy màn hình — không còn cảnh quên bấm làm cả ván đứng hình.
-- **Se duyên hiện thật to trong thẻ bài**, kèm thông báo "🔔 Thẻ bài có tin mới". Sói sẽ thấy cảnh báo 💘 nếu con mồi là người yêu của mình (luật gốc: một người chết, người kia chết theo).
-- **Bot tự chốt phiếu treo cổ** khi cả làng vote xong (đếm ngược 8 giây, hòa thì vote lại 1 lần) — không ai phải ra bấm laptop.
-- **Màn hình Quản Trò to, rõ**: bàn chơi hiện ai còn sống / mất kết nối / đã vote; cuối ván lật toàn bộ vai trò theo phe.
-- **📜 Nhật ký ván đấu**: xem lại từng đêm, từng ngày. Hành động bí mật ban đêm chỉ hiện sau khi ván kết thúc. Có nút xem lại ván trước.
-- Sửa lỗi Thợ Săn chết theo người yêu không được bắn; sửa lỗi vào lại bằng máy khác làm hỏng cặp đôi và phiếu vote.
+Mở link bằng **Safari** → nút **Chia sẻ** → **Thêm vào Màn hình chính**.
 
 ### 🧪 Thử nhiều người chơi trên một máy
-Mở thêm tab với `?p=1`, `?p=2`… (ví dụ `http://localhost:4173/?p=1`) — mỗi tab là một người chơi riêng.
+Mở thêm tab với `?p=1`, `?p=2`… (ví dụ `http://localhost:4173/?p=1`), mỗi tab là một người chơi riêng.
 
 ---
 
-## 🗂️ Các bản trước (v3.1)
+## 🛠️ Dành cho người sửa mã
 
-### 🔧 Bản vá v3.1
-- **Sửa lỗi chỉ có nhạc nền/hiệu ứng mà không có giọng đọc:** chuyển sang Cloud TTS (Flowery/Azure voices) phát được trực tiếp trong Chrome/Safari/Edge, có 2 giọng dự phòng và tự fallback. Cấu hình âm thanh cũ được làm mới để bật lại giọng đọc.
-- **Thêm lựa chọn giọng Nữ/Nam:** nữ mặc định (Hoài My/Linh), nam (Nam Minh/Minh), áp dụng cho cả Cloud và giọng trình duyệt.
-- **Sửa lỗi thẻ bài bị lật ngược/soi gương chữ:** bỏ hoàn toàn `rotateY(180deg)` + `backface-visibility`; dùng animation lật 2D an toàn, chữ luôn đọc đúng chiều trên mọi trình duyệt.
-- Thêm cảnh báo rõ ràng nếu giọng đọc đang bị tắt.
+| Tệp | Việc |
+| :-- | :-- |
+| `js/ww-rules.js` | Luật chơi thuần logic: ai chết, ai hóa Sói, ai thắng. Muốn đổi luật thì sửa ở đây |
+| `js/ww-engine.js` | Nhịp ván, lời dẫn, mạng, khôi phục sau F5 |
+| `js/ww-host-ui.js`, `js/ww-player-ui.js`, `js/ww-views.js` | Màn hình laptop, màn hình điện thoại, các khối giao diện dùng chung |
+| `js/data-roles.js` | Mô tả 15 vai và bộ bài theo số người |
+| `js/data-stories.js`, `scripts/generate_voices.py` | Lời dẫn và script tạo tệp giọng. Hai nơi phải khớp chữ |
 
-### 🔊 Sửa lỗi âm thanh Ma Sói bị đọc thành tiếng Anh
-- **Chốt chặn tuyệt đối:** Bot chỉ chấp nhận giọng có `lang` bắt đầu bằng `vi`. Không bao giờ chọn giọng tiếng Anh để đọc văn bản tiếng Việt.
-- **Cloud TTS Tiếng Việt** (Flowery/Azure voices) phát trực tiếp trong Chrome, Safari, Edge; có giọng **Nữ (Hoài My/Linh)** và **Nam (Nam Minh/Minh)**.
-- Tự tách câu dài thành đoạn ngắn, có 2 giọng dự phòng cho mỗi giới tính và fallback sang giọng trình duyệt.
-- **Dự phòng thông minh:** Nếu máy chưa cài giọng Việt hoặc mất mạng, Bot hiển thị phụ đề thay vì đọc sai tiếng Anh.
-- **Lưu cài đặt** giọng đọc, tốc độ, cao độ, hiệu ứng và nhạc nền vào `localStorage` cho lần chơi sau.
-- **Nút “Đọc lại”** trên màn hình Quản Trò để cả hội nghe lại thông báo vừa rồi.
+Kiểm thử, chạy từ thư mục dự án:
 
-> **Nếu Bot vẫn đọc tiếng Anh trên máy của bạn:** mở `🔊 Giọng & Âm thanh` → chọn **Tự động — luôn là giọng Tiếng Việt** (hoặc **Cloud Tiếng Việt**) → chọn **Nữ/Nam** → bấm **Thử giọng Bot**. Trên Windows, hãy mở bằng **Microsoft Edge** hoặc cài thêm gói giọng nói Tiếng Việt trong `Settings → Time & Language → Speech → Add voices`. Bản v3.1 không bao giờ chọn giọng tiếng Anh để đọc tiếng Việt nữa.
-
-### 🎬 Hoạt cảnh & chuyển động điện ảnh
-- **Màn chuyển cảnh toàn màn hình:** Đêm buông, bình minh, chia vai và phán quyết — kèm vòng sáng, icon và tiêu đề lớn.
-- **Bầu trời sao sống động** phía sau giao diện, tự giảm tải khi chuyển tab và tôn trọng `prefers-reduced-motion`.
-- **Pháo giấy chiến thắng**, tia sáng khi mở thẻ, rung màn hình khi Thợ Săn nổ súng và chớp đỏ khi có người thiệt mạng.
-- **Thẻ bài 3D nghiêng theo con trỏ**, ánh kim chạy qua thẻ, ảnh vai trò zoom chậm và badge phe phái màu riêng.
-- **Nhạc nền không gian ban đêm** rất nhỏ trên Laptop Host (có thể tắt trong Cài đặt âm thanh).
-
-### 🖥️ Giao diện & trải nghiệm
-- **Chủ đề “Lunar Ritual”**: nền đêm sao, kính mờ, gradient tím–lam–hổ phách, typography Be Vietnam Pro hỗ trợ đầy đủ dấu tiếng Việt.
-- **Trang chủ mới**: hero điện ảnh với tranh Ma Sói, thẻ game có dải tranh vai trò, chip tính năng và hướng dẫn “Chơi trong 3 bước”.
-- **Kho vai trò (`🎭 Vai trò`)**: xem nhanh cả 11 vai trò kèm tranh, phe phái và mô tả ngay trong ứng dụng.
-- **Phụ đề Bot trên điện thoại**: người chơi luôn đọc được thông báo mới nhất kể cả khi tắt âm thanh hoặc đang ở xa loa.
-- **Bảng vote trực quan**: thanh phần trăm phiếu, avatar người vote, ai đang dẫn đầu và trạng thái “đã vote”.
-- **Gián Điệp có phiếu thăm dò trên điện thoại**: người chơi chọn người nghi ngờ, Quản Trò thấy tổng hợp phiếu trực tiếp trước khi chốt.
-- **Tối ưu mobile**: vùng chạm lớn, thẻ bài cao hơn, bố cục một cột, an toàn với tai thỏ và thanh địa chỉ động.
-
-### 🎮 Nội dung & luật chơi
-- **11 vai trò Ma Sói**: Ma Sói, Sói Đầu Đàn, Tiên Tri, Bảo Vệ, Phù Thủy, Thợ Săn, Thần Tình Yêu, Già Làng, Thằng Ngố, Sát Nhân Độc Hành, Dân Làng.
-- **3 chế độ Gián Điệp**: Ai Là Gián Điệp (125+ cặp từ, 5 chủ đề, Mr. White), Điệp Viên Hỏi Xoáy (36 cặp câu hỏi lệch pha), Spyfall (30 địa điểm + 15 câu thẩm vấn).
-- **Không đếm giờ tranh luận**, không ai phải làm quản trò. Bot lo chia vai, gọi lượt, đọc kết quả và phán quyết thắng thua.
+```sh
+node scripts/verify.js            # kiểm tra tổng thể
+node scripts/test-rules.js        # bảng kiểm luật, ghi tay theo docs/LUAT-MA-SOI.md
+node scripts/test-engine.js       # mỗi lỗi từng gặp ở phần điều phối ván có một bài kiểm riêng
+node scripts/ww-arena.js 40       # chơi tự động trọn ván: 1 laptop + 5–16 điện thoại ảo
+node scripts/ww-arena.js 30 7 --chaos   # như trên, thêm rớt mạng, F5, tắt máy, tạm dừng
+node scripts/ww-balance.js        # đo tỉ lệ thắng của từng bộ bài
+```
 
 ---
 
@@ -89,7 +103,7 @@ Mở thêm tab với `?p=1`, `?p=2`… (ví dụ `http://localhost:4173/?p=1`) �
 1. Đăng nhập [GitHub.com](https://github.com) → bấm dấu **`+`** góc trên bên phải → chọn **New repository**.
 2. Đặt tên repository (ví dụ: `party-game`), chọn **Public** → bấm **Create repository**.
 3. Ở trang vừa tạo, bấm dòng **uploading an existing file**.
-4. Mở thư mục dự án `Game-Web-App` trên máy tính, chọn toàn bộ: `index.html`, `manifest.webmanifest`, `sw.js`, `README.md`, thư mục `css`, thư mục `js`, thư mục `assets` rồi **kéo thả** vào trình duyệt (chú ý giữ nguyên cấu trúc thư mục `assets/roles/...`).
+4. Mở thư mục dự án trên máy tính, chọn toàn bộ: `index.html`, `manifest.webmanifest`, `sw.js`, `README.md`, thư mục `css`, thư mục `js`, thư mục `assets` rồi **kéo thả** vào trình duyệt (chú ý giữ nguyên cấu trúc thư mục `assets/roles/...`). GitHub chỉ nhận **tối đa 100 tệp mỗi lần**, nên hãy tải làm nhiều đợt: đợt 1 là các tệp lẻ cùng `css`, `js`; đợt 2 là `assets` trừ thư mục `voices`; sau đó lần lượt từng thư mục giọng trong `assets/voices`.
 5. Đợi upload xong → bấm **Commit changes**.
 6. Vào tab **Settings** (bánh răng) của repository → mục **Pages** ở cột trái:
    - Tại **Build and deployment → Source**: chọn **Deploy from a branch**.

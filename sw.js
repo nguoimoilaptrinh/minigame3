@@ -1,17 +1,17 @@
-// Service worker Hội Quán Party Game v4.0 — Tối ưu hóa hoàn toàn cho Shell, Media & Audio Range requests.
-const SHELL_CACHE = 'hoiquan-shell-v4.0-7';
-const MEDIA_CACHE = 'hoiquan-media-v4.0-1';
+// Service worker Hội Quán Party Game v5.4 — Tối ưu hóa hoàn toàn cho Shell, Media & Audio Range requests.
+const SHELL_CACHE = 'hoiquan-shell-v5.4-1';
+const MEDIA_CACHE = 'hoiquan-media-v5.4-1';
+// Phải trùng ?v= trong index.html: trình duyệt lấy lại đúng tệp trang vừa tải, không tải lần hai
+const ASSET_VERSION = '5.4';
 const MAX_MEDIA_ENTRIES = 120;
 
 const PRECACHE = [
   './',
-  'index.html',
   'manifest.webmanifest',
   'css/base.css',
   'css/home-lobby.css',
   'css/host-stage.css',
   'css/mobile-play.css',
-  'css/styles.css',
   'css/ww-views.css',
   'css/leaderboard.css',
   'js/vendor/mqtt.min.js',
@@ -21,6 +21,7 @@ const PRECACHE = [
   'js/data-spy.js',
   'js/data-stories.js',
   'js/data.js',
+  'js/ww-rules.js',
   'js/audio-voicepack.js',
   'js/audio.js',
   'js/network.js',
@@ -60,7 +61,17 @@ self.addEventListener('install', (event) => {
   self.skipWaiting();
   event.waitUntil(
     caches.open(SHELL_CACHE).then((cache) =>
-      Promise.all(PRECACHE.map((url) => cache.add(new Request(url)).catch(() => {})))
+      Promise.all(
+        PRECACHE.map((url) =>
+          cache
+            .add(
+              /\.(css|js)$/.test(url)
+                ? `${url}?v=${ASSET_VERSION}`
+                : new Request(url, { cache: 'no-cache' })
+            )
+            .catch(() => {})
+        )
+      )
     )
   );
 });
@@ -83,7 +94,11 @@ self.addEventListener('activate', (event) => {
 function putInShellCache(request, response) {
   if (!response || !(response.ok || response.type === 'opaque')) return;
   const copy = response.clone();
-  caches.open(SHELL_CACHE).then((cache) => cache.put(request, copy)).catch(() => {});
+  // Mỗi tệp chỉ giữ MỘT bản: bỏ bản cũ khác ?v= trước, nếu không lúc mất mạng sẽ lấy nhầm bản cũ
+  caches
+    .open(SHELL_CACHE)
+    .then((cache) => cache.delete(request, { ignoreSearch: true }).then(() => cache.put(request, copy)))
+    .catch(() => {});
 }
 
 function putInMediaCache(request, response) {
@@ -100,9 +115,12 @@ function networkFirst(request, isNavigation) {
     let settled = false;
     const fallback = () =>
       caches
-        .match(request, { ignoreSearch: true })
+        .match(request)
+        .then((hit) => hit || caches.match(request, { ignoreSearch: true }))
+        // Chỉ khi MỞ TRANG mới được trả index.html. Trả HTML cho tệp .js là app chết với lỗi "Unexpected token '<'";
+        // không có bản lưu thì chờ mạng tiếp.
         .then((hit) => hit || (isNavigation ? caches.match('index.html', { ignoreSearch: true }) : null))
-        .then((hit) => hit || caches.match('./', { ignoreSearch: true }));
+        .then((hit) => hit || (isNavigation ? caches.match('./', { ignoreSearch: true }) : null));
     const finishWithCache = () => {
       if (settled) return;
       fallback().then((hit) => {

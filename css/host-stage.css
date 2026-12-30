@@ -22,8 +22,11 @@
   inset: 0;
   background: linear-gradient(120deg, transparent, rgba(167, 139, 250, 0.08), transparent);
   transform: translateX(-100%);
-  animation: announcerSheen 7s ease-in-out infinite;
   pointer-events: none;
+}
+
+.bot-announcer.is-speaking::before {
+  animation: announcerSheen 7s ease-in-out infinite;
 }
 
 .bot-avatar {
@@ -107,6 +110,7 @@
   height: 4px;
   border-radius: 3px;
   background: var(--accent);
+  transform-origin: bottom;
 }
 
 .bot-announcer.is-speaking {
@@ -239,7 +243,6 @@
 .night-step-item.active::before {
   background: var(--primary-bright);
   box-shadow: 0 0 10px var(--primary-bright);
-  animation: dotPulse 1.6s ease-out infinite;
 }
 
 .night-step-item.done {
@@ -287,6 +290,7 @@
   color: #fef9c3;
 }
 
+#ww-host-cardcheck-box,
 #ww-host-lastwords-box,
 #ww-host-sheriff-box {
   padding: 1.25rem 1.35rem;
@@ -302,6 +306,20 @@
   background: linear-gradient(145deg, rgba(16, 8, 18, 0.96), rgba(34, 14, 28, 0.94)) !important;
 }
 
+#ww-host-cardcheck-box[hidden],
+.live-vote-box[hidden],
+.execution-box[hidden] { display: none !important; }
+#ww-host-cardcheck-box { text-align: center; }
+#ww-host-cardcheck-box .result-banner { font-size: clamp(1.2rem, 2vw, 1.7rem); }
+.cardcheck-progress {
+  margin: 0.6rem 0;
+  font-size: clamp(2rem, 4vw, 3.4rem);
+  font-weight: 900;
+  color: #86efac;
+  font-variant-numeric: tabular-nums;
+}
+
+#ww-host-cardcheck-box h2,
 #ww-host-lastwords-box h2,
 #ww-host-sheriff-box h2,
 #ww-host-lastwords-box .result-banner,

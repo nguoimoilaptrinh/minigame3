@@ -15,7 +15,9 @@
   let ambientCanvas = null;
   let ambientCtx = null;
   let ambientStars = [];
-  let ambientRaf = 0;
+  let ambientTimer = 0;
+  let glowSprite = null;
+  const AMBIENT_FRAME_MS = 66; // sao trôi rất chậm, 15 hình/giây là đủ mượt mà máy nhẹ hẳn
   let ambientRunning = false;
   let ambientBodyObserver = null;
   let explicitInGame = null;
@@ -74,7 +76,7 @@
   function drawAmbient(now) {
     if (!ambientCtx || !ambientRunning || shouldPauseAmbient()) {
       ambientRunning = false;
-      ambientRaf = 0;
+      ambientTimer = 0;
       return;
     }
     const w = _win.innerWidth;
@@ -83,7 +85,7 @@
 
     ambientStars.forEach((s) => {
       if (!reduceMotion) {
-        s.y += s.speed;
+        s.y += s.speed * 4;
         if (s.y > h + 4) {
           s.y = -4;
           s.x = Math.random() * w;
@@ -97,18 +99,32 @@
     });
 
     // Vài ngôi sao lớn lấp lánh
+    const glow = getGlowSprite();
     ambientStars.slice(0, 8).forEach((s, i) => {
-      const a = 0.06 + Math.sin(now * 0.0008 + i) * 0.05;
-      const g = ambientCtx.createRadialGradient(s.x, s.y, 0, s.x, s.y, 26);
-      g.addColorStop(0, `rgba(167, 139, 250, ${a})`);
-      g.addColorStop(1, 'rgba(167, 139, 250, 0)');
-      ambientCtx.fillStyle = g;
-      ambientCtx.beginPath();
-      ambientCtx.arc(s.x, s.y, 26, 0, Math.PI * 2);
-      ambientCtx.fill();
+      ambientCtx.globalAlpha = 0.06 + Math.sin(now * 0.0008 + i) * 0.05;
+      ambientCtx.drawImage(glow, s.x - 26, s.y - 26, 52, 52);
     });
+    ambientCtx.globalAlpha = 1;
 
-    ambientRaf = requestAnimationFrame(drawAmbient);
+    queueAmbient();
+  }
+
+  function queueAmbient() {
+    ambientTimer = setTimeout(() => drawAmbient(Date.now()), AMBIENT_FRAME_MS);
+  }
+
+  // Quầng sáng vẽ sẵn một lần rồi dùng lại
+  function getGlowSprite() {
+    if (glowSprite) return glowSprite;
+    glowSprite = _doc.createElement('canvas');
+    glowSprite.width = glowSprite.height = 104;
+    const c = glowSprite.getContext('2d');
+    const g = c.createRadialGradient(52, 52, 0, 52, 52, 52);
+    g.addColorStop(0, 'rgba(167, 139, 250, 1)');
+    g.addColorStop(1, 'rgba(167, 139, 250, 0)');
+    c.fillStyle = g;
+    c.fillRect(0, 0, 104, 104);
+    return glowSprite;
   }
 
   function startAmbient() {
@@ -137,15 +153,13 @@
     ambientRunning = true;
     resizeCanvas(ambientCanvas, ambientCtx);
     buildStars();
-    ambientRaf = requestAnimationFrame(drawAmbient);
+    queueAmbient();
   }
 
   function stopAmbient() {
     ambientRunning = false;
-    if (ambientRaf && typeof cancelAnimationFrame === 'function') {
-      cancelAnimationFrame(ambientRaf);
-    }
-    ambientRaf = 0;
+    clearTimeout(ambientTimer);
+    ambientTimer = 0;
   }
 
   function syncAmbientState() {

@@ -107,7 +107,6 @@
   border-radius: 50%;
   background: var(--accent);
   box-shadow: 0 0 12px rgba(34, 211, 238, 0.8);
-  animation: dotPulse 1.8s ease-out infinite;
 }
 
 .player-bot-copy {
@@ -272,7 +271,7 @@
   inset: -40%;
   background: linear-gradient(115deg, transparent 38%, rgba(255, 255, 255, 0.1) 48%, transparent 58%);
   transform: translateX(-60%);
-  animation: cardShine 5.5s ease-in-out infinite;
+  animation: cardShine 5.5s ease-in-out 4;
   pointer-events: none;
 }
 
@@ -282,7 +281,7 @@
   height: 200px;
   border-radius: 50%;
   border: 1px dashed rgba(167, 139, 250, 0.22);
-  animation: orbitSpin 26s linear infinite;
+  animation: orbitSpin 26s linear 2;
   pointer-events: none;
 }
 
@@ -338,7 +337,15 @@
   background-position: center 20%;
   opacity: 1;
   pointer-events: none;
+}
+
+/* Thẻ đang úp thì mặt sau khỏi chuyển động */
+.is-flipped .card-bg-layer {
   animation: cardArtZoom 12s ease-in-out infinite alternate;
+}
+
+.is-flipped .card-icon {
+  animation: iconFloat 4.5s ease-in-out infinite;
 }
 
 .card-back-3d::after {
@@ -369,7 +376,6 @@
   font-size: 2.2rem;
   line-height: 1;
   text-shadow: 0 4px 16px rgba(0, 0, 0, 0.8);
-  animation: iconFloat 4.5s ease-in-out infinite;
 }
 
 .role-title,
@@ -519,7 +525,12 @@
   font-size: 2.6rem;
   display: block;
   margin-bottom: 0.55rem;
-  animation: iconFloat 4s ease-in-out infinite;
+  animation: iconFloat 4s ease-in-out 5;
+}
+
+/* Ban đêm cả làng nhắm mắt: không ai nhìn thì khỏi chuyển động, đỡ hao pin */
+body.phase-night .sleep-icon {
+  animation: none;
 }
 
 .sleep-box p {
@@ -757,7 +768,7 @@
   margin-bottom: 1rem;
   line-height: 1.4;
   box-shadow: 0 0 42px rgba(251, 191, 36, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.08);
-  animation: winnerGlow 2.6s ease-in-out infinite;
+  animation: winnerGlow 2.6s ease-in-out 5;
 }
 
 .answer-reveal-box {
@@ -1159,15 +1170,6 @@ dialog > h2 {
 }
 
 /* ==================== ANIMATIONS ==================== */
-@keyframes auroraShift {
-  0% {
-    transform: translate3d(-2%, -1%, 0) scale(1);
-  }
-  100% {
-    transform: translate3d(2%, 2%, 0) scale(1.06);
-  }
-}
-
 @keyframes viewEnter {
   from {
     opacity: 0;
@@ -1232,28 +1234,13 @@ dialog > h2 {
   }
 }
 
-@keyframes brandGlow {
+@keyframes dotPulse {
   0%,
   100% {
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 8px 22px rgba(88, 28, 135, 0.3);
+    opacity: 1;
   }
   50% {
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 10px 30px rgba(34, 211, 238, 0.24);
-  }
-}
-
-@keyframes dotPulse {
-  0% {
-    box-shadow: 0 0 0 0 currentColor;
-    opacity: 1;
-  }
-  70% {
-    box-shadow: 0 0 0 7px transparent;
-    opacity: 0.8;
-  }
-  100% {
-    box-shadow: 0 0 0 0 transparent;
-    opacity: 1;
+    opacity: 0.35;
   }
 }
 
@@ -1282,10 +1269,10 @@ dialog > h2 {
 @keyframes botWave {
   0%,
   100% {
-    height: 4px;
+    transform: scaleY(1);
   }
   50% {
-    height: 16px;
+    transform: scaleY(4);
   }
 }
 
@@ -1655,8 +1642,8 @@ input, select, textarea { font-size: 16px; }
 
 /* ---- Nút "bấm tôi" ---- */
 @keyframes attentionPulse {
-  0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 var(--attn-glow, rgba(52, 211, 153, 0.55)); }
-  50% { transform: scale(1.045); box-shadow: 0 0 0 14px rgba(52, 211, 153, 0); }
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.045); }
 }
 @keyframes attentionGlow {
   0%, 100% { box-shadow: 0 0 0 0 var(--attn-glow, rgba(52, 211, 153, 0.4)); }
@@ -1665,7 +1652,7 @@ input, select, textarea { font-size: 16px; }
 .btn-attention:not(:disabled),
 .sticky-action-bar .btn-success:not(:disabled) {
   animation: attentionPulse 1.1s ease-in-out infinite;
-  will-change: transform;
+  box-shadow: 0 0 18px 2px var(--attn-glow, rgba(52, 211, 153, 0.45));
 }
 .btn-attention.btn-primary { --attn-glow: rgba(139, 92, 246, 0.6); }
 .btn-attention.btn-danger { --attn-glow: rgba(244, 63, 94, 0.6); }
@@ -1895,8 +1882,6 @@ input, select, textarea { font-size: 16px; }
   color: #fde68a;
   font-size: 0.82rem;
   font-weight: 800;
-  animation: attentionGlow 1.2s ease-in-out infinite;
-  --attn-glow: rgba(251, 191, 36, 0.6);
 }
 .card-news-pill[hidden] { display: none; }
 .secret-extras { display: block; width: 100%; }
@@ -1966,13 +1951,16 @@ input, select, textarea { font-size: 16px; }
 /* Thẻ bài có tin mới: viền vàng nhấp nháy ngay cả khi thẻ đang úp */
 .secret-card-3d.has-news .card-front-3d {
   border-color: var(--gold);
-  --attn-glow: rgba(251, 191, 36, 0.65);
-  animation: attentionGlow 1.2s ease-in-out infinite;
 }
-
-/* Sói Đầu Đàn: hai nút to, rõ */
-.ww-alpha-bar { display: flex; flex-direction: column; gap: 0.6rem; }
-.ww-alpha-bar .btn { min-height: 68px; font-size: 1.15rem; font-weight: 800; white-space: normal; line-height: 1.25; }
+.secret-card-3d.has-news .card-front-3d::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 2px var(--gold), inset 0 0 30px rgba(251, 191, 36, 0.6);
+  pointer-events: none;
+  animation: dotPulse 1.2s ease-in-out infinite;
+}
 
 /* Vùng hành động luôn chừa chỗ cho thanh xác nhận dính đáy */
 #ww-pl-action-area { padding-bottom: calc(0.7rem + env(safe-area-inset-bottom, 0px)); }
@@ -2020,8 +2008,26 @@ input, select, textarea { font-size: 16px; }
 }
 
 /* ---------- v3.2: thẻ bài có se duyên — ẩn mô tả vai để bảng se duyên + đồng bọn hiện trọn trong thẻ ---------- */
-#ww-pl-game .card-content-z:has(.wwv-extra-lover) .role-desc { display: none; }
-#ww-pl-game .card-content-z:has(.wwv-extra-lover) .card-icon { font-size: 1.6rem; line-height: 1; }
+#ww-pl-game .card-content-z:has(.wwv-news, .wwv-extra-lover, .wwv-extra-notes) .role-desc { display: none; }
+#ww-pl-game .card-content-z:has(.wwv-news, .wwv-extra-lover, .wwv-extra-notes) .card-icon { font-size: 1.6rem; line-height: 1; }
+/* Đang giữ để đọc thì không cuộn được: thẻ phải tự cao theo nội dung */
+#ww-pl-game .secret-card-3d.is-flipped,
+#ww-pl-game .secret-card-3d.is-flipped .secret-card-inner { height: auto; max-height: none; }
+#ww-pl-game .secret-card-3d.is-flipped .card-back-3d { position: relative; inset: auto; }
+#ww-pl-game .secret-card-3d.is-flipped .card-content-z { max-height: none; overflow: visible; }
+#ww-pl-game .card-content-z:has(.wwv-news) .card-icon { display: none; }
+#ww-pl-game .role-desc { white-space: pre-line; }
+/* Điện thoại nhỏ: lúc giữ thẻ thì tạm giấu lời Bot để thẻ hiện trọn trên màn hình */
+@media (max-height: 800px) {
+  #ww-pl-game:has(.secret-card-3d.is-flipped) #ww-pl-bot-line { display: none; }
+  #ww-pl-game .secret-card-3d.is-flipped .role-desc { font-size: 0.92rem; line-height: 1.36; }
+  #ww-pl-game .secret-card-3d.is-flipped .card-icon { display: none; }
+  #ww-pl-game .secret-card-3d.is-flipped .card-face { padding: 0.6rem; }
+}
+.ww-card-check { text-align: center; }
+.ww-card-check h3 { font-size: clamp(1.3rem, 5.6vw, 1.7rem); }
+.ww-skip-action-btn { margin-top: 0.7rem; }
+.ww-witch-save-btn { margin-top: 0.5rem; }
 #ww-pl-game .card-content-z:has(.wwv-extra) > .card-sub { display: none; }
 
 /* ---------- v3.2: cuối ván — bảng lật vai trải hết chiều ngang ---------- */

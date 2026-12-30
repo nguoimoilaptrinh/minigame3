@@ -77,6 +77,8 @@
 
   function triggerHaptic(pattern) {
     try {
+      // Ban đêm ai cũng nhắm mắt lắng nghe: máy nào rung là lộ người đang hành động
+      if (typeof document !== 'undefined' && document.body && document.body.classList.contains('phase-night')) return;
       if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function' && pattern) {
         navigator.vibrate(pattern);
       }

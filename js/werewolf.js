@@ -1,4 +1,4 @@
-// js/werewolf.js — Thin Facade hợp nhất WWEngine, WWHostUI và WWPlayerUI (v4.0)
+// js/werewolf.js — Thin Facade hợp nhất WWEngine, WWHostUI và WWPlayerUI (v5.0)
 (typeof window !== 'undefined' ? window : globalThis).WerewolfGame = (() => {
   'use strict';
 

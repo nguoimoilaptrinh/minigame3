@@ -1,4 +1,4 @@
-// js/ww-player-ui.js — Giao diện Người chơi trên Điện thoại (v4.0)
+// js/ww-player-ui.js — Giao diện Người chơi trên Điện thoại (v5.4)
 (typeof window !== 'undefined' ? window : globalThis).WWPlayerUI = ((global) => {
   'use strict';
 
@@ -6,6 +6,7 @@
 
   let lastHasAction = false;
   let lastPlayerSceneKey = '';
+  let lastPlayerDayKey = '';
   let lastPhaseStepKey = '';
   let lastRenderedPhase = '';
   let playerTickTimer = null;
@@ -16,7 +17,7 @@
   let selectedDetectiveTargets = [];
   let selectedHunterTarget = null;
   let selectedSheriffTarget = null;
-  let witchSaveChoice = false;
+  let witchSaveChoice = null; // id người muốn cứu
   let witchPoisonChoice = null;
 
   function eng() {
@@ -67,8 +68,23 @@
     selectedDetectiveTargets = [];
     selectedHunterTarget = null;
     selectedSheriffTarget = null;
-    witchSaveChoice = false;
+    witchSaveChoice = null;
     witchPoisonChoice = null;
+  }
+
+  // Người đang chọn dở vừa chết hoặc vừa đổi máy (mã mới) thì bỏ chọn, kẻo bấm xác nhận mà bị từ chối
+  function dropStaleSelections(st) {
+    const live = new Set((st.players || []).filter((p) => p.alive).map((p) => p.id));
+    const keep = (id) => (id && live.has(id) ? id : null);
+    selectedNightTarget = keep(selectedNightTarget);
+    selectedHunterTarget = keep(selectedHunterTarget);
+    selectedSheriffTarget = keep(selectedSheriffTarget);
+    witchPoisonChoice = keep(witchPoisonChoice);
+    selectedCupidTargets = selectedCupidTargets.filter((id) => live.has(id));
+    selectedDetectiveTargets = selectedDetectiveTargets.filter((id) => live.has(id));
+    const c = ctx();
+    const info = c && c.getWitchInfo();
+    if (witchSaveChoice && info && !(info.victims || []).some((v) => v.id === witchSaveChoice)) witchSaveChoice = null;
   }
 
   function createAvatar(avatarId, sizeClass = 'avatar-md') {
@@ -111,6 +127,33 @@
     const st = c ? c.getState() : null;
     if (!e || isPausedState(st)) return;
     if (typeof e.sendAction === 'function') e.sendAction(payload);
+  }
+
+  function mySecret() {
+    const c = ctx();
+    return (c && c.getMySecret()) || null;
+  }
+
+  function myNotes() {
+    const s = mySecret();
+    return (s && s.notes) || {};
+  }
+
+  function myLoverId() {
+    const s = mySecret();
+    return (s && s.loverInfo && s.loverInfo.id) || null;
+  }
+
+  // Đang trong lúc "cả làng cùng xem thẻ" và mình chưa xác nhận?
+  function cardCheckPending(st, myId, alive) {
+    return Boolean(st && st.cardCheck && alive && !(st.cardAcks || []).includes(myId));
+  }
+
+  function safeSendCardAck() {
+    const e = eng();
+    const c = ctx();
+    if (!e || isPausedState(c ? c.getState() : null)) return;
+    e.sendCardAck?.();
   }
 
   function safeSendDayVote(targetId) {
@@ -159,6 +202,11 @@
     const key = `${st.phase}:${st.nightNumber || 0}`;
     if (key === lastPlayerSceneKey) return;
     lastPlayerSceneKey = key;
+    if (st.phase === 'DAY') {
+      const dayKey = `${st.gameNo || 0}:${st.nightNumber}`;
+      if (dayKey === lastPlayerDayKey) return;
+      lastPlayerDayKey = dayKey;
+    }
 
     try {
       const fx = _win.SceneFX;
@@ -187,7 +235,7 @@
           icon: '☀️',
           kicker: `BÌNH MINH NGÀY ${st.nightNumber || 1}`,
           title: 'TRỜI SÁNG',
-          sub: 'Mở mắt, tranh luận và bỏ phiếu treo cổ.',
+          sub: 'Mở mắt ra và lắng nghe Bot Quản Trò.',
           duration: 1900
         });
       } else if (st.phase === 'GAME_OVER' && typeof fx.celebrate === 'function') {
@@ -212,7 +260,7 @@
       banner.style.fontWeight = '700';
       banner.style.textAlign = 'center';
       banner.style.marginBottom = '0.75rem';
-      banner.textContent = '⏸️ Ván đấu đang tạm dừng — Vui lòng chờ Quản Trò bấm Tiếp tục';
+      banner.textContent = '⏸️ Ván đang tạm dừng. Chờ Quản Trò bấm Tiếp tục.';
 
       const strip = gameEl.querySelector ? gameEl.querySelector('.mobile-status-strip') : null;
       if (strip && strip.nextSibling) {
@@ -235,7 +283,7 @@
       badge.style.background = 'rgba(251, 191, 36, 0.18)';
       badge.style.color = '#fde68a';
       badge.style.borderColor = 'rgba(251, 191, 36, 0.45)';
-      badge.textContent = '👑 Trưởng Làng (Phiếu 1.5x)';
+      badge.textContent = '👑 Trưởng Làng (1,5 phiếu)';
 
       const badgesWrap = gameEl.querySelector ? gameEl.querySelector('.mobile-status-badges') : null;
       if (badgesWrap) {
@@ -262,7 +310,7 @@
       silWarn.style.fontWeight = '700';
       silWarn.style.marginBottom = '0.75rem';
       silWarn.textContent =
-        '🔇 BẠN BỊ PHÁP SƯ CÂM KHÓA MIỆNG HÔM NAY — Không được phát biểu, ra hiệu hay làm âm thanh!';
+        '🔇 Hôm nay bạn bị KHÓA MIỆNG: không được nói hay ra dấu. Vẫn bỏ phiếu bình thường.';
 
       const botLine = document.getElementById('ww-pl-bot-line');
       if (botLine && botLine.parentNode === gameEl) {
@@ -352,7 +400,8 @@
             _win.SceneFX?.sparkleAtElement?.(toggleCardBtn);
           } catch (_) {}
           // Giữ thẻ >= 700ms mới tính là đã xem tin mới.
-          if (c.getCardHasNews()) {
+          const cur = c.getState();
+          if (c.getCardHasNews() || (cur && cur.cardCheck)) {
             c.setPeekTimer(setTimeout(() => c.markCardSeen(), 700));
           }
         }
@@ -385,10 +434,19 @@
     const bgLayer = document.getElementById('ww-pl-card-bg');
     btn.setAttribute('aria-expanded', String(cardRevealed));
     btn.classList.toggle('is-flipped', cardRevealed);
-    btn.classList.toggle('has-news', cardHasNews);
 
+    // Trong lúc cả làng xem thẻ thì máy nào cũng hiện nhắc như nhau. Ngoài lúc đó chỉ nhắc người lỡ
+    // chưa xem kịp, và chỉ sau khi đã mở bỏ phiếu: nhắc sớm hơn là chỉ máy có tin mới sáng lên, lộ ngay.
+    const sess = c.getSession();
+    const me = st && sess ? (st.players || []).find((p) => p.id === sess.clientId) : null;
+    const pending = cardCheckPending(st, sess && sess.clientId, Boolean(me && me.alive));
+    const showNews = pending || (cardHasNews && Boolean(st) && Boolean(st.voteOpen));
+    btn.classList.toggle('has-news', showNews);
     const newsPill = document.getElementById('ww-pl-card-news');
-    if (newsPill) newsPill.hidden = !cardHasNews;
+    if (newsPill) {
+      newsPill.hidden = !showNews;
+      newsPill.textContent = '👁️ Giữ thẻ để kiểm tra thân phận';
+    }
 
     const cardAv = document.getElementById('ww-pl-card-avatar');
     if (cardAv) {
@@ -425,9 +483,10 @@
         }
         const descEl = document.getElementById('ww-pl-role-desc');
         if (descEl) {
-          const baseDesc = role.desc || '';
-          const tipLine = role.howToPlay && !baseDesc.includes(role.howToPlay) ? `\n💡 ${role.howToPlay}` : '';
-          descEl.textContent = `${baseDesc}${tipLine}`;
+          // Đủ để người mới chơi được ngay mà không phải mở mục luật (mở riêng là lộ)
+          descEl.textContent = [role.desc, role.howToPlay && `🎮 ${role.howToPlay}`, role.winRule && `🏆 ${role.winRule}`]
+            .filter(Boolean)
+            .join('\n');
         }
       }
 
@@ -444,7 +503,10 @@
           })),
           lover: li ? { ...li, alive: aliveOfPublic(st, li.id, li.alive) } : null,
           converted: Boolean(clientSecret.converted),
-          convertedReason: clientSecret.convertedReason || ''
+          convertedReason: clientSecret.convertedReason || '',
+          startRoleName: (roles[clientSecret.startRoleId] || {}).name || '',
+          news: clientSecret.news || null,
+          notes: clientSecret.notes || {}
         });
       }
     }
@@ -461,7 +523,9 @@
     if (st.phase === 'SHERIFF_TRANSFER') return Boolean(st.sheriffId && st.sheriffId === myId);
 
     if (!alive) return false;
-    if (st.phase === 'DAY' || st.phase === 'SHERIFF_ELECTION') return true;
+    if (st.cardCheck) return false; // lúc xem thẻ thì thẻ phải to, không thu gọn
+    if (st.phase === 'DAY') return Boolean(st.voteOpen);
+    if (st.phase === 'SHERIFF_ELECTION') return true;
     if (st.phase === 'NIGHT') {
       const secret = c ? c.getMySecret() : null;
       const role = secret && secret.roleId;
@@ -481,7 +545,7 @@
     if (lock.kind === 'lynch') {
       return `⏳ Chốt treo cổ ${nameOfPublic(st, lock.targetId)} sau ${left} giây — muốn đổi phiếu thì đổi ngay!`;
     }
-    return `⏳ Không ai bị treo cổ — sang đêm sau ${left} giây — muốn đổi phiếu thì đổi ngay!`;
+    return `⏳ Không ai bị treo cổ — chốt sau ${left} giây — muốn đổi phiếu thì đổi ngay!`;
   }
 
   function playerDeadlineText(st) {
@@ -557,11 +621,12 @@
       lastPhaseStepKey = phaseStepKey;
       resetTurnSelections();
     }
+    dropStaleSelections(st);
 
     runPlayerScene(st);
 
     const isActive = st.phase !== 'LOBBY';
-    const phaseMode = st.phase === 'NIGHT' || st.phase === 'ROLE_REVEAL' ? 'NIGHT' : 'DAY';
+    const phaseMode = (st.phase === 'NIGHT' && !st.cardCheck) || st.phase === 'ROLE_REVEAL' ? 'NIGHT' : 'DAY';
     try {
       _win.AppUI?.setActiveGameMode?.(isActive, phaseMode);
     } catch (_) {}
@@ -599,7 +664,11 @@
 
       const readyBtn = document.getElementById('ww-pl-ready-btn');
       if (readyBtn) {
-        if (me && me.ready) {
+        if (!me && st.epoch) {
+          const out = Boolean(c.isKickedOut && c.isKickedOut());
+          readyBtn.textContent = out ? '🚪 Xin vào lại phòng' : '⏳ Đang vào phòng…';
+          readyBtn.className = 'btn btn-secondary btn-lg btn-block';
+        } else if (me && me.ready) {
           readyBtn.textContent = '⏳ Đã Sẵn Sàng (Ấn để hủy)';
           readyBtn.className = 'btn btn-secondary btn-lg btn-block';
         } else {
@@ -688,6 +757,7 @@
       const phaseMap = {
         ROLE_REVEAL: 'XEM VAI TRÒ',
         NIGHT: `🌙 ĐÊM ${st.nightNumber || 1}`,
+        CARD_CHECK: '👁️ XEM THẺ BÀI',
         HUNTER_REVENGE: st.pendingRevengeRole === 'avenger' ? '⚔️ KẺ BÁO THÙ RA TAY' : '🏹 THỢ SĂN RA TAY',
         SHERIFF_ELECTION: '👑 BẦU TRƯỞNG LÀNG',
         SHERIFF_TRANSFER: '👑 TRAO HUY HIỆU',
@@ -838,9 +908,14 @@
       const names = (st.lastWords && Array.isArray(st.lastWords.names) ? st.lastWords.names : []).join(',');
       return `last_words:${names}`;
     }
-    if (st.phase === 'ROLE_REVEAL') return 'role_reveal';
+    if (st.cardCheck) {
+      if (!alive) return 'card_check_dead';
+      return `card_check:${st.cardCheck.id}:${cardCheckPending(st, myId, alive)}`;
+    }
+    if (st.phase === 'ROLE_REVEAL' || st.phase === 'CARD_CHECK') return 'card_check_done';
+    if (st.phase === 'DAY' && !st.voteOpen) return `day_wait:${alive}:${st.lastDawnSummary || ''}`;
     if (st.phase === 'DAY') {
-      const ids = alive ? players.filter((p) => p.alive && p.id !== myId).map((p) => p.id).join(',') : '';
+      const ids = alive ? voteCandidates(st, myId).map((p) => p.id).join(',') : '';
       return `day:${alive}:${Boolean(st.revoteUsed)}:${Boolean(st.dayDeadline)}:${Boolean(st.voteLock)}:${st.lastDawnSummary || ''}:${ids}`;
     }
     if (!alive) return 'night_dead';
@@ -854,18 +929,14 @@
       return `night:cupid:${players.filter((p) => p.alive).map((p) => p.id).join(',')}`;
     }
     if (st.nightStep === 'guard') {
-      return `night:guard:${st.lastGuardedId || ''}:${players.filter((p) => p.alive).map((p) => p.id).join(',')}`;
+      return `night:guard:${myNotes().lastTargetId || ''}:${players.filter((p) => p.alive).map((p) => p.id).join(',')}`;
     }
     if (st.nightStep === 'werewolf') return 'night:werewolf';
-    if (st.nightStep === 'alpha_wolf') {
-      const alphaInfo = c ? c.getAlphaInfo() : null;
-      return `night:alpha_wolf:${Boolean(alphaInfo?.canConvert)}:${alphaInfo?.targetId || alphaInfo?.victimId || ''}:${Boolean(alphaInfo?.alreadyUsed)}`;
-    }
     if (st.nightStep === 'seer') {
       const seerRes = c ? c.getSeerResult() : null;
       if (seerRes) return `night:seer:res:${seerRes.targetName || ''}:${Boolean(seerRes.isWolf)}`;
       const ids = players.filter((p) => p.alive && p.id !== myId).map((p) => p.id).join(',');
-      return `night:seer:pick:${ids}:${(st.seerHistory || []).join(',')}`;
+      return `night:seer:pick:${ids}`;
     }
     if (st.nightStep === 'detective') {
       const detRes = c ? c.getDetectiveResult() : null;
@@ -875,14 +946,11 @@
     }
     if (st.nightStep === 'witch') {
       const info = (c && c.getWitchInfo()) || {};
-      const ids = players
-        .filter((p) => p.alive && p.id !== myId && !(witchSaveChoice && info.victimId === p.id))
-        .map((p) => p.id)
-        .join(',');
-      return `night:witch:${Boolean(info.canSave)}:${Boolean(info.canPoison)}:${info.victimId || ''}:${witchSaveChoice}:${ids}`;
+      const victims = (info.victims || []).map((v) => v.id).join(',');
+      return `night:witch:${Boolean(c && c.getWitchInfo())}:${Boolean(info.canSave)}:${Boolean(info.canPoison)}:${victims}:${witchSaveChoice || ''}`;
     }
     if (st.nightStep === 'spellcaster') {
-      return `night:spellcaster:${st.lastSilencedId || ''}:${players.filter((p) => p.alive).map((p) => p.id).join(',')}`;
+      return `night:spellcaster:${myNotes().lastTargetId || ''}:${players.filter((p) => p.alive).map((p) => p.id).join(',')}`;
     }
     if (st.nightStep === 'serial_killer') {
       return `night:serial_killer:${players.filter((p) => p.alive && p.id !== myId).map((p) => p.id).join(',')}`;
@@ -911,7 +979,7 @@
     if (!players.some((p) => p.id === myId)) {
       if (forceRebuild) {
         area.innerHTML =
-          '<div class="sleep-box"><span class="sleep-icon" aria-hidden="true">👀</span><p>Đang có ván chơi — bạn xem ké nhé, chờ ván sau để vào chơi cùng cả hội!</p></div>';
+          '<div class="sleep-box"><span class="sleep-icon" aria-hidden="true">👀</span><p>Đang có ván chơi. Bạn xem ké nhé, ván sau vào chơi cùng cả hội!</p><p class="hint">Vừa đổi điện thoại giữa ván? Dùng đúng tên cũ và chờ khoảng 1 phút, bạn sẽ tự vào lại chỗ của mình.</p></div>';
       }
       applyPauseLock(area, paused);
       return;
@@ -952,15 +1020,22 @@
     }
 
     if (st.phase === 'LAST_WORDS') {
-      if (forceRebuild) renderLastWordsUI(area, st);
+      if (forceRebuild) renderLastWordsUI(area, st, me ? me.name : '');
       applyPauseLock(area, paused);
       return;
     }
 
-    if (st.phase === 'ROLE_REVEAL') {
+    if (st.cardCheck || st.phase === 'ROLE_REVEAL' || st.phase === 'CARD_CHECK') {
+      renderCardCheckUI(area, st, myId, alive, paused, !forceRebuild);
+      applyPauseLock(area, paused);
+      return;
+    }
+
+    if (st.phase === 'DAY' && !st.voteOpen) {
       if (forceRebuild) {
-        area.innerHTML =
-          '<div class="sleep-box"><span class="sleep-icon" aria-hidden="true">🃏</span><p>Chạm vào thẻ bài phía trên để xem vai trò của bạn. Đêm 1 sắp bắt đầu!</p></div>';
+        area.innerHTML = `<div class="sleep-box"><span class="sleep-icon" aria-hidden="true">☀️</span><p>${escapeHtml(
+          st.lastDawnSummary || 'Trời sáng rồi! Lắng nghe Bot Quản Trò nhé.'
+        )}</p></div>`;
       }
       applyPauseLock(area, paused);
       return;
@@ -981,7 +1056,7 @@
     if (!alive) {
       if (forceRebuild) {
         area.innerHTML =
-          '<div class="sleep-box"><span class="sleep-icon" aria-hidden="true">💀</span><p>Bạn đã bị loại. Hãy giữ im lặng hoàn toàn và theo dõi ván đấu.</p></div>';
+          '<div class="sleep-box"><span class="sleep-icon" aria-hidden="true">💀</span><p>Bạn đã bị loại. Giữ im lặng và theo dõi tiếp nhé, phe bạn thắng thì bạn vẫn thắng!</p></div>';
       }
       applyPauseLock(area, paused);
       return;
@@ -995,7 +1070,7 @@
     if (!activeTurn) {
       if (forceRebuild) {
         area.innerHTML =
-          '<div class="sleep-box"><span class="sleep-icon" aria-hidden="true">🌙</span><p>Đang trong đêm... Hãy nhắm mắt lại và lắng nghe Bot Quản Trò.</p></div>';
+          '<div class="sleep-box"><span class="sleep-icon" aria-hidden="true">🌙</span><p>Đang là ban đêm. Nhắm mắt lại và lắng nghe Bot Quản Trò.</p></div>';
       }
       applyPauseLock(area, paused);
       return;
@@ -1005,7 +1080,6 @@
     if (st.nightStep === 'cupid') renderCupidActionUI(area, st, paused, canPatch);
     else if (st.nightStep === 'guard') renderGuardActionUI(area, st, paused, canPatch);
     else if (st.nightStep === 'werewolf') renderWerewolfActionUI(area, st, myId, paused);
-    else if (st.nightStep === 'alpha_wolf') renderAlphaWolfActionUI(area, paused, canPatch);
     else if (st.nightStep === 'seer') renderSeerActionUI(area, st, myId, paused, canPatch);
     else if (st.nightStep === 'detective') renderDetectiveActionUI(area, st, myId, paused, canPatch);
     else if (st.nightStep === 'witch') renderWitchActionUI(area, st, myId, paused, canPatch);
@@ -1015,15 +1089,79 @@
     applyPauseLock(area, paused);
   }
 
+  // ==================== CẢ LÀNG CÙNG XEM THẺ BÀI ====================
+  // Màn hình này phải giống hệt nhau ở mọi máy. Tin riêng chỉ nằm trong thẻ bài khi giữ.
+  const CARD_CHECK_TITLES = {
+    role: '🃏 Xem vai trò của bạn',
+    lovers: '💘 Bạn có được se duyên không?',
+    dawn: '👁️ Kiểm tra thân phận sáng nay'
+  };
+
+  function renderCardCheckUI(area, st, myId, alive, paused, canPatch) {
+    const check = st.cardCheck;
+    if (!check || !alive || !cardCheckPending(st, myId, alive)) {
+      const total = (st.players || []).filter((p) => p.alive && !p.isDemo).length;
+      const text = !check
+        ? 'Mọi người đã xem xong. Lắng nghe Bot Quản Trò nhé.'
+        : !alive
+        ? 'Cả làng đang xem thẻ bài.'
+        : `Đã xem xong (${(st.cardAcks || []).length}/${total}). ${
+            check.kind === 'dawn' ? 'Đang chờ mọi người.' : 'Cứ giữ thẻ đọc lại thoải mái, Quản Trò bấm thì mới đi tiếp.'
+          }`;
+      const cur = area.querySelector('.ww-card-wait-text');
+      if (canPatch && cur) {
+        if (cur.textContent !== text) cur.textContent = text;
+        return;
+      }
+      area.innerHTML = '<div class="sleep-box"><span class="sleep-icon" aria-hidden="true">✅</span><p class="ww-card-wait-text"></p></div>';
+      const p = area.querySelector('.ww-card-wait-text');
+      if (p) p.textContent = text;
+      return;
+    }
+
+    const c = ctx();
+    const peeked = Boolean(c && c.getPeekedCheckId && c.getPeekedCheckId() === check.id);
+    const confirmOpts = {
+      label: peeked ? '✅ Tôi đã xem xong' : '👆 Giữ thẻ bài để xem trước đã',
+      enabled: peeked && !paused,
+      tone: 'success',
+      hint: 'Ai cũng phải xem, kể cả khi không có gì mới.',
+      onConfirm: safeSendCardAck
+    };
+    if (canPatch && area.querySelector('.ww-card-check')) {
+      upsertConfirmBar(area, confirmOpts);
+      return;
+    }
+    area.innerHTML = '';
+    const box = document.createElement('div');
+    box.className = 'ww-card-check';
+    const h = document.createElement('h3');
+    h.textContent = CARD_CHECK_TITLES[check.kind] || CARD_CHECK_TITLES.dawn;
+    const p = document.createElement('p');
+    p.className = 'panel-desc';
+    p.textContent = 'Nhấn và GIỮ thẻ bài phía trên để đọc. Che màn hình, đừng để ai nhìn thấy!';
+    box.append(h, p);
+    area.appendChild(box);
+    upsertConfirmBar(area, confirmOpts);
+  }
+
   // ==================== SPECIAL PHASES & DAY VOTING ====================
+  // Vòng bỏ phiếu lại chỉ còn những người đang hòa
+  function voteCandidates(st, myId) {
+    const only = Array.isArray(st.revoteCandidates) ? new Set(st.revoteCandidates) : null;
+    return (st.players || []).filter((p) => p.alive && p.id !== myId && (!only || only.has(p.id)));
+  }
+
   function renderDayVoteUI(area, st, myId, me, alive, paused, canPatch) {
     const myVote = st.dayVotes ? st.dayVotes[myId] : null;
-    const candidates = (st.players || []).filter((p) => p.alive && p.id !== myId);
+    const candidates = voteCandidates(st, myId);
 
-    if (canPatch && alive) {
+    // Người đã chết không có gì để cập nhật; vẽ tiếp là chồng thêm một bản nữa
+    if (canPatch && !alive) return;
+    if (canPatch) {
       const entries = candidates.map((p) => ({
         id: p.id,
-        label: myVote === p.id ? `✓ Vote ${p.name}` : p.name,
+        label: myVote === p.id ? `✓ ${p.name}` : p.name,
         selected: myVote === p.id,
         disabled: paused
       }));
@@ -1042,7 +1180,7 @@
     }
 
     const h = document.createElement('h3');
-    h.textContent = '☀️ Ban ngày — Tranh luận & Vote';
+    h.textContent = '☀️ Thảo luận & Bỏ phiếu';
     area.appendChild(h);
 
     const summary = document.createElement('p');
@@ -1052,7 +1190,7 @@
     if (!alive) {
       const deadNote = document.createElement('p');
       deadNote.className = 'hint';
-      deadNote.textContent = '💀 Bạn đã bị loại — không thể bỏ phiếu.';
+      deadNote.textContent = '💀 Bạn đã bị loại, không bỏ phiếu được nữa.';
       area.appendChild(deadNote);
       return;
     }
@@ -1060,7 +1198,7 @@
     if (st.revoteUsed) {
       const rv = document.createElement('p');
       rv.className = 'hint';
-      rv.textContent = '🔁 Vòng bỏ phiếu lại: lần này hòa nữa thì không ai bị treo cổ.';
+      rv.textContent = '🔁 Bỏ phiếu lại giữa những người đang hòa. Hòa nữa thì không ai bị treo cổ.';
       area.appendChild(rv);
     }
 
@@ -1086,8 +1224,8 @@
     const voteLabel = document.createElement('p');
     voteLabel.className = 'panel-desc';
     voteLabel.textContent = isSheriff
-      ? 'Bầu chọn người nghi là Ma Sói — 👑 (Phiếu của bạn nặng 1.5x):'
-      : 'Bầu chọn người nghi là Ma Sói (Bot sẽ cập nhật trực tiếp lên màn hình chính):';
+      ? '👑 Phiếu của bạn tính 1,5. Bạn muốn treo cổ ai?'
+      : 'Bạn muốn treo cổ ai? Đổi phiếu lúc nào cũng được trước khi Bot chốt.';
     area.appendChild(voteLabel);
 
     const grid = document.createElement('div');
@@ -1095,7 +1233,7 @@
 
     candidates.forEach((p) => {
       grid.appendChild(
-        makeTargetBtn(p, myVote === p.id ? `✓ Vote ${p.name}` : p.name, myVote === p.id, paused, (_ev, btn) => {
+        makeTargetBtn(p, myVote === p.id ? `✓ ${p.name}` : p.name, myVote === p.id, paused, (_ev, btn) => {
           triggerRoleFx('vote_stamp', btn);
           safeSendDayVote(p.id);
         })
@@ -1204,7 +1342,8 @@
         : `✅ Bạn đang bầu cho: ${nameOfPublic(st, myVote)}`
       : '';
 
-    if (canPatch && alive) {
+    if (canPatch && !alive) return;
+    if (canPatch) {
       const entries = candidates.map((p) => {
         const picked = myVote === p.id;
         const baseName = p.id === myId ? `${p.name} (Bạn)` : p.name;
@@ -1240,7 +1379,7 @@
     }
 
     const h = document.createElement('h3');
-    h.textContent = '👑 Bầu Trưởng Làng (Phiếu 1.5x)';
+    h.textContent = '👑 Bầu Trưởng Làng (1,5 phiếu)';
     area.appendChild(h);
 
     const desc = document.createElement('p');
@@ -1373,8 +1512,9 @@
     upsertConfirmBar(area, confirmOpts);
   }
 
-  function renderLastWordsUI(area, st) {
+  function renderLastWordsUI(area, st, myName) {
     const names = (st.lastWords && Array.isArray(st.lastWords.names) ? st.lastWords.names : []).filter(Boolean);
+    const isMe = names.includes(myName);
     const box = document.createElement('div');
     box.className = 'sleep-box';
 
@@ -1385,11 +1525,13 @@
     box.appendChild(icon);
 
     const title = document.createElement('h3');
-    title.textContent = 'Lời Trăng Trối Cuối Cùng';
+    title.textContent = isMe ? 'Tới lượt bạn nói lời cuối!' : 'Lời Trăng Trối';
     box.appendChild(title);
 
     const msg = document.createElement('p');
-    msg.textContent = names.length
+    msg.textContent = isMe
+      ? 'Muốn nói gì với cả làng thì nói ngay, hết giờ là phải im lặng.'
+      : names.length
       ? `Xin mời mọi người giữ trật tự và lắng nghe lời trăng trối của: ${names.join(', ')}.`
       : 'Xin mời mọi người lắng nghe lời trăng trối cuối cùng.';
     box.appendChild(msg);
@@ -1411,7 +1553,7 @@
     const alivePlayers = (st.players || []).filter((p) => p.alive);
     const aliveIds = new Set(alivePlayers.map((p) => p.id));
     selectedCupidTargets = selectedCupidTargets.filter((id) => aliveIds.has(id));
-    const hintText = `Đã chọn ${selectedCupidTargets.length}/2 người (có thể chọn cả chính mình):`;
+    const hintText = `Chọn 2 người, kể cả chính bạn cũng được (${selectedCupidTargets.length}/2). Một người chết, người kia chết theo. Ai yêu phải Sói thì hóa Sói!`;
 
     const confirmOpts = {
       label: '💘 Xác nhận ghép đôi Tình Nhân',
@@ -1444,7 +1586,7 @@
     }
 
     const h = document.createElement('h3');
-    h.textContent = '💘 Lượt Thần Tình Yêu: Chọn 2 người để ghép đôi';
+    h.textContent = '💘 Lượt Thần Tình Yêu';
     area.appendChild(h);
 
     const hint = document.createElement('p');
@@ -1476,9 +1618,8 @@
 
   function renderGuardActionUI(area, st, paused, canPatch) {
     const alivePlayers = (st.players || []).filter((p) => p.alive);
-    alivePlayers.forEach((p) => {
-      if (st.lastGuardedId === p.id && selectedNightTarget === p.id) selectedNightTarget = null;
-    });
+    const lastId = myNotes().lastTargetId || null;
+    if (lastId && selectedNightTarget === lastId) selectedNightTarget = null;
 
     const confirmOpts = {
       label: selectedNightTarget ? `🛡️ Bảo vệ ${nameOfPublic(st, selectedNightTarget)}` : '🛡️ Xác nhận bảo vệ',
@@ -1493,10 +1634,10 @@
 
     if (canPatch) {
       const entries = alivePlayers.map((p) => {
-        const blocked = st.lastGuardedId === p.id;
+        const blocked = lastId === p.id;
         return {
           id: p.id,
-          label: blocked ? `${p.name} (Đêm trước)` : p.name,
+          label: blocked ? `${p.name} (vừa che đêm qua)` : p.name,
           selected: selectedNightTarget === p.id,
           disabled: paused || blocked
         };
@@ -1509,15 +1650,15 @@
     }
 
     const h = document.createElement('h3');
-    h.textContent = '🛡️ Lượt Bảo Vệ: Chọn 1 người để che chở đêm nay';
+    h.textContent = '🛡️ Lượt Bảo Vệ: che chở ai đêm nay?';
     area.appendChild(h);
 
     const grid = document.createElement('div');
     grid.className = 'target-grid';
     alivePlayers.forEach((p) => {
-      const blocked = st.lastGuardedId === p.id;
+      const blocked = lastId === p.id;
       grid.appendChild(
-        makeTargetBtn(p, blocked ? `${p.name} (Đêm trước)` : p.name, selectedNightTarget === p.id, paused || blocked, () => {
+        makeTargetBtn(p, blocked ? `${p.name} (vừa che đêm qua)` : p.name, selectedNightTarget === p.id, paused || blocked, () => {
           selectedNightTarget = p.id;
           renderPlayer();
         })
@@ -1530,7 +1671,7 @@
 
   function buildWolfVm(st, myId) {
     const c = ctx();
-    const wolfSync = (c && c.getWolfSync()) || { wolfVotes: {}, wolfCount: 1, lock: null };
+    const wolfSync = (c && c.getWolfSync()) || { wolfVotes: {}, wolfCount: 1, lock: null, curse: false, canCurse: false };
     const wolfLockEndLocal = (c && c.getWolfLockEndLocal()) || 0;
     const secret = c ? c.getMySecret() : null;
 
@@ -1562,6 +1703,9 @@
 
     return {
       wolfCount: wolfSync.wolfCount || 1,
+      curse: Boolean(wolfSync.curse),
+      canCurse: Boolean(wolfSync.canCurse),
+      paused: isPausedState(st),
       myPickId: votes[myId] || null,
       candidates,
       lock: wolfSync.lock ? { targetId: wolfSync.lock.targetId, remainingMs: lockRem } : null
@@ -1589,75 +1733,15 @@
         c.setWolfLockEndLocal(0);
         safeSendAction({ step: 'werewolf', role: 'werewolf', targetId });
         renderPlayer();
+      },
+      onCurse: (on) => {
+        if (paused) return;
+        const curSync = c.getWolfSync() || {};
+        c.setWolfSyncLocal({ ...curSync, curse: Boolean(on) });
+        safeSendAction({ step: 'werewolf', role: 'werewolf', curse: Boolean(on) });
+        renderPlayer();
       }
     });
-  }
-
-  // [H3-Bug] Giữ nguyên giao diện rõ ràng cho Sói Đầu Đàn kể cả khi đã hết quyền nguyền hoặc chưa có mục tiêu
-  function renderAlphaWolfActionUI(area, paused, canPatch) {
-    const c = ctx();
-    const alphaInfo = c ? c.getAlphaInfo() : null;
-    const targetId = alphaInfo && (alphaInfo.targetId || alphaInfo.victimId);
-    const targetName = (alphaInfo && (alphaInfo.targetName || alphaInfo.victimName)) || '';
-    const canConvert = Boolean(alphaInfo && alphaInfo.canConvert && targetId && !alphaInfo.alreadyUsed);
-
-    if (canPatch && typeof area.querySelectorAll === 'function') {
-      area.querySelectorAll('.ww-alpha-bar .btn').forEach((btn) => {
-        btn.disabled = Boolean(paused);
-      });
-      return;
-    }
-
-    const h = document.createElement('h3');
-    h.textContent = '🩸 Lượt Sói Đầu Đàn (Kỹ năng Nguyền Hóa)';
-    area.appendChild(h);
-
-    const infoBox = document.createElement('div');
-    infoBox.className = 'result-banner';
-
-    if (canConvert) {
-      infoBox.innerHTML = `Đêm nay bầy Sói đã chọn cắn <strong>${escapeHtml(
-        targetName
-      )}</strong>. Bạn có muốn dùng quyền Nguyền <strong>1 lần duy nhất</strong> biến người này thành Ma Sói thay vì giết họ không?`;
-      area.appendChild(infoBox);
-
-      const bar = document.createElement('div');
-      bar.className = 'sticky-action-bar ww-alpha-bar';
-
-      const convertBtn = document.createElement('button');
-      convertBtn.type = 'button';
-      convertBtn.className = 'btn btn-danger btn-lg btn-block';
-      convertBtn.disabled = Boolean(paused);
-      convertBtn.textContent = `🩸 Nguyền hóa ${targetName} thành Ma Sói`;
-      convertBtn.addEventListener('click', () => {
-        if (paused) return;
-        triggerRoleFx('wolf_bite', convertBtn);
-        safeSendAction({ step: 'alpha_wolf', role: 'alpha_wolf', convert: true });
-      });
-      bar.appendChild(convertBtn);
-
-      const skipBtn = document.createElement('button');
-      skipBtn.type = 'button';
-      skipBtn.className = 'btn btn-secondary btn-lg btn-block';
-      skipBtn.disabled = Boolean(paused);
-      skipBtn.textContent = '⏭️ Không nguyền (Để Sói cắn như bình thường)';
-      skipBtn.addEventListener('click', () => {
-        if (paused) return;
-        safeSendAction({ step: 'alpha_wolf', role: 'alpha_wolf', convert: false });
-      });
-      bar.appendChild(skipBtn);
-      area.appendChild(bar);
-      return;
-    }
-
-    const reason =
-      alphaInfo && alphaInfo.alreadyUsed
-        ? 'Bạn đã sử dụng quyền Nguyền Hóa ở đêm trước rồi.'
-        : 'Đêm nay bầy Sói chưa có mục tiêu bị cắn hợp lệ để nguyền hóa.';
-    infoBox.innerHTML = `<p>${escapeHtml(
-      reason
-    )}</p><p class="hint">🤫 Hãy giữ nguyên điện thoại như đang thao tác đến khi Bot gọi đi ngủ để không bị lộ!</p>`;
-    area.appendChild(infoBox);
   }
 
   function renderSeerActionUI(area, st, myId, paused, canPatch) {
@@ -1686,38 +1770,28 @@
       const resBox = document.createElement('div');
       resBox.className = 'alert-box';
       resBox.innerHTML = seerResult.isWolf
-        ? `<strong>🐺 ${escapeHtml(seerResult.targetName)} thuộc PHE MA SÓI!</strong>`
-        : `<strong>🧑‍🌾 ${escapeHtml(seerResult.targetName)} thuộc PHE DÂN LÀNG!</strong>`;
+        ? `<strong>🐺 ${escapeHtml(seerResult.targetName)} LÀ SÓI!</strong>`
+        : `<strong>✅ ${escapeHtml(seerResult.targetName)} KHÔNG PHẢI SÓI.</strong>`;
       area.appendChild(resBox);
 
       upsertConfirmBar(area, doneOpts);
       return;
     }
 
-    const inspectedSet = new Set(st.seerHistory || []);
+    // Được soi lại người cũ: có người về sau mới hóa Sói
+    const lastSeen = {};
+    (myNotes().seer || []).forEach((e) => {
+      lastSeen[e.targetId] = e;
+    });
     const candidates = (st.players || []).filter((p) => p.alive && p.id !== myId);
-    const hasUninspected = candidates.some((p) => !inspectedSet.has(p.id));
-    const finishOpts = {
-      label: 'Nhắm mắt lại',
-      enabled: !paused,
-      tone: 'primary',
-      onConfirm: () => safeSendAction({ step: 'seer', role: 'seer', action: 'done', done: true })
+    const labelOf = (p) => {
+      const old = lastSeen[p.id];
+      return old ? `🔮 ${p.name} (Đêm ${old.night}: ${old.isWolf ? 'LÀ SÓI' : 'không phải Sói'})` : `🔮 ${p.name}`;
     };
 
     if (canPatch) {
-      const entries = candidates.map((p) => {
-        const alreadyDone = inspectedSet.has(p.id);
-        return {
-          id: p.id,
-          label: alreadyDone ? `${p.name} (Đã soi đêm trước)` : `🔮 ${p.name}`,
-          selected: false,
-          disabled: paused || alreadyDone
-        };
-      });
-      if (patchTargetGridInPlace(area, entries)) {
-        if (!hasUninspected) upsertConfirmBar(area, finishOpts);
-        return;
-      }
+      const entries = candidates.map((p) => ({ id: p.id, label: labelOf(p), selected: false, disabled: paused }));
+      if (patchTargetGridInPlace(area, entries)) return;
       area.innerHTML = '';
     }
 
@@ -1727,33 +1801,20 @@
 
     const pNote = document.createElement('p');
     pNote.className = 'panel-desc';
-    pNote.textContent = hasUninspected
-      ? 'Chọn 1 người chưa soi để biết họ có phải Ma Sói hay không:'
-      : 'Bạn đã soi hết tất cả người chơi còn sống! Hãy ấn xong để tiếp tục.';
+    pNote.textContent = 'Chạm vào 1 người để biết người đó có phải Sói không. Chạm là soi luôn, không đổi lại được:';
     area.appendChild(pNote);
 
     const grid = document.createElement('div');
     grid.className = 'target-grid';
     candidates.forEach((p) => {
-      const alreadyDone = inspectedSet.has(p.id);
       grid.appendChild(
-        makeTargetBtn(
-          p,
-          alreadyDone ? `${p.name} (Đã soi đêm trước)` : `🔮 ${p.name}`,
-          false,
-          paused || alreadyDone,
-          (_ev, btn) => {
-            triggerRoleFx('seer_peek', btn);
-            safeSendAction({ step: 'seer', role: 'seer', action: 'inspect', targetId: p.id });
-          }
-        )
+        makeTargetBtn(p, labelOf(p), false, paused, (_ev, btn) => {
+          triggerRoleFx('seer_peek', btn);
+          safeSendAction({ step: 'seer', role: 'seer', action: 'inspect', targetId: p.id });
+        })
       );
     });
     area.appendChild(grid);
-
-    if (!hasUninspected) {
-      upsertConfirmBar(area, finishOpts);
-    }
   }
 
   // [G3] Thám Tử: chọn 2 người còn sống khác nhau (trừ bản thân) để xem cùng phe hay khác phe
@@ -1782,8 +1843,8 @@
       const resBox = document.createElement('div');
       resBox.className = 'alert-box ww-detective-result';
       resBox.innerHTML = detRes.sameTeam
-        ? `<strong>✅ CÙNG PHE:</strong> ${escapeHtml(t1)} và ${escapeHtml(t2)} đang thuộc cùng một phe!`
-        : `<strong>⚠️ KHÁC PHE:</strong> ${escapeHtml(t1)} và ${escapeHtml(t2)} đang thuộc hai phe khác nhau!`;
+        ? `<strong>✅ CÙNG PHE:</strong> ${escapeHtml(t1)} và ${escapeHtml(t2)}.`
+        : `<strong>⚠️ KHÁC PHE:</strong> ${escapeHtml(t1)} và ${escapeHtml(t2)}. Chưa chắc có Sói, vì Sát Nhân và Thằng Ngố là phe riêng.`;
       area.appendChild(resBox);
 
       upsertConfirmBar(area, doneOpts);
@@ -1866,24 +1927,29 @@
     upsertConfirmBar(area, confirmOpts);
   }
 
-  function witchConfirmLabel(st, info) {
-    const save = witchSaveChoice && info.victimName ? `Cứu ${info.victimName}` : '';
-    const target = witchPoisonChoice ? nameOfPublic(st, witchPoisonChoice) : '';
-    if (save && target) return `🧪 Xong lượt Phù Thủy — ${save} & đầu độc ${target}`;
-    if (save) return `🧪 Xong lượt Phù Thủy — ${save}`;
-    if (target) return `🧪 Xong lượt Phù Thủy — Đầu độc ${target}`;
-    return '🧪 Xong lượt Phù Thủy — Nhắm mắt lại';
+  function witchConfirmLabel(st) {
+    const parts = [];
+    if (witchSaveChoice) parts.push(`Cứu ${nameOfPublic(st, witchSaveChoice)}`);
+    if (witchPoisonChoice) parts.push(`Đầu độc ${nameOfPublic(st, witchPoisonChoice)}`);
+    return parts.length ? `🧪 Xác nhận: ${parts.join(' và ')}` : '🧪 Không dùng thuốc, nhắm mắt lại';
   }
 
   function renderWitchActionUI(area, st, myId, paused, canPatch) {
     const c = ctx();
-    const info = (c && c.getWitchInfo()) || { victimId: null, victimName: null, canSave: false, canPoison: false };
+    const info = c && c.getWitchInfo();
+    if (!info) {
+      if (!canPatch) area.innerHTML = '<div class="sleep-box"><p>⏳ Đang xem ai gặp nạn đêm nay…</p></div>';
+      return;
+    }
+    const victims = Array.isArray(info.victims) ? info.victims : [];
+    const loverId = myLoverId();
     const candidates = info.canPoison
-      ? (st.players || []).filter((p) => p.alive && p.id !== myId && !(witchSaveChoice && info.victimId === p.id))
+      ? (st.players || []).filter((p) => p.alive && p.id !== myId && p.id !== witchSaveChoice)
       : [];
+    const poisonLabel = (p) => (p.id === loverId ? `☠️ ${p.name} 💘 (bạn chết theo!)` : `☠️ ${p.name}`);
 
     const confirmOpts = {
-      label: witchConfirmLabel(st, info),
+      label: witchConfirmLabel(st),
       enabled: !paused,
       tone: 'primary',
       onConfirm: () => {
@@ -1891,27 +1957,28 @@
         safeSendAction({
           step: 'witch',
           role: 'witch',
-          useSave: witchSaveChoice,
+          saveTargetId: witchSaveChoice,
           poisonTargetId: witchPoisonChoice
         });
       }
     };
 
     if (canPatch) {
-      const saveBtn = typeof area.querySelector === 'function' ? area.querySelector('.ww-witch-save-btn') : null;
-      if (saveBtn) {
-        saveBtn.disabled = Boolean(paused);
-        saveBtn.className = `btn btn-block ww-witch-save-btn ${witchSaveChoice ? 'btn-success' : 'btn-secondary'}`;
-        saveBtn.textContent = witchSaveChoice
-          ? `✅ Đã chọn CỨU ${info.victimName}`
-          : `💚 Dùng Bình Cứu ${info.victimName}`;
-      }
-      if (!info.canPoison || patchTargetGridInPlace(area, candidates.map((p) => ({
-        id: p.id,
-        label: `☠️ ${p.name}`,
-        selected: witchPoisonChoice === p.id,
-        disabled: paused
-      })))) {
+      const okGrid =
+        !info.canPoison ||
+        patchTargetGridInPlace(
+          area,
+          candidates.map((p) => ({
+            id: p.id,
+            label: poisonLabel(p),
+            selected: witchPoisonChoice === p.id,
+            disabled: paused
+          }))
+        );
+      if (okGrid) {
+        area.querySelectorAll('.ww-witch-save-btn').forEach((b) => {
+          b.disabled = Boolean(paused);
+        });
         upsertConfirmBar(area, confirmOpts);
         return;
       }
@@ -1925,46 +1992,47 @@
     const saveBox = document.createElement('div');
     saveBox.className = 'result-banner';
     if (!info.canSave) {
-      saveBox.textContent = '💚 Bình Cứu: Đã dùng hết ở đêm trước.';
-    } else if (!info.victimName) {
-      saveBox.textContent = '💚 Bình Cứu: Đêm nay không có nạn nhân nào bị Sói cắn.';
+      saveBox.textContent = '💚 Bình Cứu đã dùng rồi.';
+    } else if (!victims.length) {
+      saveBox.textContent = '💚 Đêm nay không ai sắp chết. Bạn giữ Bình Cứu lại nhé.';
     } else {
-      saveBox.innerHTML = `<p>Đêm nay <strong>${escapeHtml(info.victimName)}</strong> vừa bị Sói cắn!</p>`;
-      const saveBtn = document.createElement('button');
-      saveBtn.type = 'button';
-      saveBtn.className = `btn btn-block ww-witch-save-btn ${witchSaveChoice ? 'btn-success' : 'btn-secondary'}`;
-      saveBtn.disabled = Boolean(paused);
-      saveBtn.textContent = witchSaveChoice
-        ? `✅ Đã chọn CỨU ${info.victimName}`
-        : `💚 Dùng Bình Cứu ${info.victimName}`;
-      saveBtn.addEventListener('click', () => {
-        if (paused) return;
-        witchSaveChoice = !witchSaveChoice;
-        if (witchSaveChoice && info.victimId && witchPoisonChoice === info.victimId) {
-          witchPoisonChoice = null;
-        }
-        renderPlayer();
+      const p = document.createElement('p');
+      p.textContent =
+        victims.length > 1 ? 'Sắp chết đêm nay (Bình Cứu chỉ cứu được 1 người):' : 'Người sắp chết đêm nay:';
+      saveBox.appendChild(p);
+      victims.forEach((v) => {
+        const on = witchSaveChoice === v.id;
+        const who = v.id === myId ? `${v.name} (chính bạn)` : v.name;
+        const saveBtn = document.createElement('button');
+        saveBtn.type = 'button';
+        saveBtn.className = `btn btn-block ww-witch-save-btn ${on ? 'btn-success' : 'btn-secondary'}`;
+        saveBtn.disabled = Boolean(paused);
+        saveBtn.textContent = on ? `✅ Sẽ cứu ${who}` : `💚 Cứu ${who}`;
+        saveBtn.addEventListener('click', () => {
+          if (paused) return;
+          witchSaveChoice = on ? null : v.id;
+          if (witchPoisonChoice === witchSaveChoice) witchPoisonChoice = null;
+          renderPlayer();
+        });
+        saveBox.appendChild(saveBtn);
       });
-      saveBox.appendChild(saveBtn);
     }
     area.appendChild(saveBox);
 
     const poisonWrap = document.createElement('div');
+    const pTxt = document.createElement('p');
     if (!info.canPoison) {
-      const pTxt = document.createElement('p');
       pTxt.className = 'hint';
-      pTxt.textContent = '☠️ Bình Độc: Đã dùng hết ở đêm trước.';
+      pTxt.textContent = '☠️ Bình Độc đã dùng rồi.';
       poisonWrap.appendChild(pTxt);
     } else {
-      const pTxt = document.createElement('p');
-      pTxt.textContent = '☠️ Bình Độc (tùy chọn): Chọn 1 người để đầu độc, hoặc bỏ qua:';
+      pTxt.textContent = '☠️ Bình Độc (không bắt buộc), chạm lại để bỏ chọn:';
       poisonWrap.appendChild(pTxt);
-
       const grid = document.createElement('div');
       grid.className = 'target-grid';
       candidates.forEach((p) => {
         grid.appendChild(
-          makeTargetBtn(p, `☠️ ${p.name}`, witchPoisonChoice === p.id, paused, () => {
+          makeTargetBtn(p, poisonLabel(p), witchPoisonChoice === p.id, paused, () => {
             witchPoisonChoice = witchPoisonChoice === p.id ? null : p.id;
             renderPlayer();
           })
@@ -1979,7 +2047,7 @@
 
   // [G3] Pháp Sư Câm: chọn 1 người khóa miệng ngày mai (không trùng 2 đêm liên tiếp nếu còn lựa chọn khác)
   function renderSpellcasterActionUI(area, st, paused, canPatch) {
-    const lastSilencedId = st.lastSilencedId || null;
+    const lastSilencedId = myNotes().lastTargetId || null;
     const alivePlayers = (st.players || []).filter((p) => p.alive);
     const hasOther = alivePlayers.some((p) => p.id !== lastSilencedId);
     alivePlayers.forEach((p) => {
@@ -2020,12 +2088,12 @@
     }
 
     const h = document.createElement('h3');
-    h.textContent = '🤐 Lượt Pháp Sư Câm: Chọn 1 người khóa miệng ngày mai';
+    h.textContent = '🤐 Lượt Pháp Sư Câm';
     area.appendChild(h);
 
     const hint = document.createElement('p');
     hint.className = 'panel-desc';
-    hint.textContent = 'Người bị khóa miệng sẽ không được nói chuyện hay ra dấu trong vòng thảo luận ngày mai:';
+    hint.textContent = 'Ngày mai người đó không được nói hay ra dấu, nhưng vẫn bỏ phiếu bình thường:';
     area.appendChild(hint);
 
     const grid = document.createElement('div');
@@ -2062,9 +2130,10 @@
   }
 
   function renderSerialKillerActionUI(area, st, myId, paused, canPatch) {
-    const candidates = (st.players || []).filter((p) => p.alive && p.id !== myId);
+    const loverId = myLoverId();
+    const candidates = (st.players || []).filter((p) => p.alive && p.id !== myId && p.id !== loverId);
     const confirmOpts = {
-      label: selectedNightTarget ? `🗡️ Ám sát ${nameOfPublic(st, selectedNightTarget)}` : '🗡️ Ám sát người này',
+      label: selectedNightTarget ? `🗡️ Đâm ${nameOfPublic(st, selectedNightTarget)}` : '🗡️ Chọn mục tiêu',
       enabled: Boolean(selectedNightTarget) && !paused,
       tone: 'danger',
       hint: '👆 Chạm tên mục tiêu ở phía trên',
@@ -2082,6 +2151,8 @@
         disabled: paused
       }));
       if (patchTargetGridInPlace(area, entries)) {
+        const skipBtn = area.querySelector('.ww-skip-action-btn');
+        if (skipBtn) skipBtn.disabled = Boolean(paused);
         upsertConfirmBar(area, confirmOpts);
         return;
       }
@@ -2089,8 +2160,14 @@
     }
 
     const h = document.createElement('h3');
-    h.textContent = '🗡️ Lượt Sát Nhân Độc Hành: Chọn mục tiêu đêm nay';
+    h.textContent = '🗡️ Lượt Sát Nhân: chọn mục tiêu';
     area.appendChild(h);
+    if (loverId) {
+      const note = document.createElement('p');
+      note.className = 'hint';
+      note.textContent = `💘 Không chọn được ${nameOfPublic(st, loverId)}: người yêu chết thì bạn cũng chết theo.`;
+      area.appendChild(note);
+    }
 
     const grid = document.createElement('div');
     grid.className = 'target-grid';
@@ -2103,6 +2180,17 @@
       );
     });
     area.appendChild(grid);
+
+    const skipBtn = document.createElement('button');
+    skipBtn.type = 'button';
+    skipBtn.className = 'btn btn-secondary btn-block ww-skip-action-btn';
+    skipBtn.disabled = Boolean(paused);
+    skipBtn.textContent = 'Đêm nay không đâm ai';
+    skipBtn.addEventListener('click', () => {
+      if (paused) return;
+      safeSendAction({ step: 'serial_killer', role: 'serial_killer', targetId: null });
+    });
+    area.appendChild(skipBtn);
 
     upsertConfirmBar(area, confirmOpts);
   }

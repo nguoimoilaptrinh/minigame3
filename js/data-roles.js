@@ -1,4 +1,4 @@
-// js/data-roles.js — Dữ liệu Avatar người chơi và Danh mục Vai trò Ma Sói v4.0
+// js/data-roles.js — Avatar người chơi, danh mục vai trò Ma Sói và các bộ bài (v5.0)
 window.GameData = window.GameData || {};
 
 (() => {
@@ -50,185 +50,201 @@ window.GameData = window.GameData || {};
     return PLAYER_AVATARS[Math.floor(Math.random() * PLAYER_AVATARS.length)].id;
   }
 
+  // Mọi mô tả dưới đây phải khớp js/ww-rules.js. Ký hiệu vai (code) dùng chung với docs/LUAT-MA-SOI.md.
+  const WIN_WOLF = 'Thắng cùng bầy Sói khi số Sói còn sống bằng hoặc nhiều hơn tất cả người còn lại, và không còn Sát Nhân.';
+  const WIN_VILLAGE = 'Thắng cùng Phe Dân khi không còn Ma Sói và Sát Nhân nào sống sót.';
+
   const WEREWOLF_ROLES = {
     werewolf: {
       id: 'werewolf',
+      code: 'S',
       name: 'Ma Sói',
       icon: '🐺',
       team: 'werewolf',
       teamName: 'Phe Ma Sói',
       bgImage: 'assets/roles/werewolf.webp',
       themeColor: '#ef4444',
-      desc: 'Ban đêm thức dậy cùng đồng bọn chọn 1 dân làng để cắn. Ban ngày giả vờ làm dân lương thiện.',
-      nightWake: 'Thức dậy MỖI ĐÊM cùng bầy Sói (Ma Sói, Sói Đầu Đàn và người đã bị biến thành Sói).',
-      howToPlay: 'Mỗi đêm mở mắt/màn hình cùng đồng bọn để thống nhất cắn 1 nạn nhân (không cắn Sói chung bầy). Ban ngày hãy giữ bình tĩnh, nói năng tự nhiên, đặt nghi vấn hợp lý lên dân làng để không bị bỏ phiếu treo cổ.',
-      winRule: 'Phe Ma Sói thắng khi số Sói sống sót bằng hoặc nhiều hơn số người không phải Sói còn lại (trừ khi Thằng Ngố, Sát Nhân hoặc Cặp Đôi khác phe thắng trước).',
-      tip: 'Nếu được ghép thành Tình Nhân với người Phe Dân hoặc Sát Nhân: bạn VẪN thức dậy cùng bầy Sói ban đêm, nhưng mục tiêu lúc này là bảo vệ người yêu sống sót cuối cùng — không được để bầy Sói cắn người yêu của mình!',
-      speechGuide: 'Vai Ma Sói, thuộc phe Ma Sói. Ban đêm bạn thức dậy cùng bầy Sói để thống nhất cắn một người. Ban ngày bạn phải giả vờ làm dân làng lương thiện, đánh lạc hướng để tránh bị treo cổ. Lưu ý nếu bạn là Tình Nhân với người khác phe, bạn vẫn dậy cùng bầy Sói ban đêm nhưng phải tìm cách bảo vệ người yêu sống sót tới cuối ván.',
+      desc: 'Mỗi đêm cùng bầy Sói chọn 1 người để cắn. Ban ngày giả làm dân lương thiện.',
+      nightWake: 'Dậy MỖI ĐÊM cùng cả bầy (Ma Sói, Sói Đầu Đàn và mọi người đã hóa Sói).',
+      howToPlay: 'Cả bầy chạm cùng một người để chốt con mồi. Ban ngày nói tự nhiên, bênh vực vừa phải và lái nghi ngờ sang người khác.',
+      winRule: WIN_WOLF,
+      tip: 'Ai yêu Sói thì cũng hóa Sói. Nếu Thần Tình Yêu ghép bạn với một người dân, người đó vào bầy ngay Đêm 1. Nhưng hai người chết chung: mất một là mất cả hai.',
+      speechGuide: 'Vai Ma Sói, thuộc phe Ma Sói. Mỗi đêm bạn thức dậy cùng bầy Sói và chọn chung một người để cắn. Ban ngày bạn giả làm dân làng để không bị treo cổ. Bầy Sói thắng khi số Sói bằng hoặc nhiều hơn số người còn lại.',
       weight: 1.0
     },
     alpha_wolf: {
       id: 'alpha_wolf',
+      code: 'SD',
       name: 'Sói Đầu Đàn',
       icon: '🩸',
       team: 'werewolf',
       teamName: 'Phe Ma Sói',
       bgImage: 'assets/roles/alpha_wolf.webp',
       themeColor: '#dc2626',
-      desc: 'Thức dậy cùng bầy Sói. Có 1 lần duy nhất trong ván được phép Nguyền biến nạn nhân bị Sói cắn thành Ma Sói mới thay vì giết họ!',
-      nightWake: 'Thức dậy MỖI ĐÊM cùng bầy Sói. Đêm nào dùng Nguyền thì kích hoạt ngay trong lượt Sói.',
-      howToPlay: 'Cùng bầy Sói chọn mục tiêu cắn. Bạn có đúng 1 lần cả ván bật chế độ "Nguyền": nạn nhân đêm đó sẽ không chết mà trở thành Ma Sói từ đêm sau (bị Tiên Tri soi ra phe Sói và thức dậy cùng bầy Sói). Phù Thủy không cần cứu người bị Nguyền.',
-      winRule: 'Thắng cùng Phe Ma Sói khi số Sói bằng hoặc nhiều hơn phe còn lại.',
-      tip: 'Đừng vội Nguyền đêm 1 khi Bảo Vệ dễ đoán bài hoặc khi chưa rõ ai là vai mạnh; hãy đợi lúc phù hợp để tăng quân số Sói bất ngờ khiến làng mất dấu.',
-      speechGuide: 'Vai Sói Đầu Đàn, thuộc phe Ma Sói. Bạn thức dậy cùng bầy Sói mỗi đêm. Ngoài việc chọn người cắn, bạn có một lần duy nhất trong ván dùng quyền Nguyền để biến nạn nhân bị Sói cắn thành đồng bọn Ma Sói thay vì giết họ. Người bị nguyền sẽ sống tiếp vào sáng hôm sau và thức dậy cùng bầy Sói từ đêm kế tiếp.',
+      desc: 'Đi săn cùng bầy Sói. Một lần trong ván, được Nguyền: con mồi hóa thành Sói thay vì chết.',
+      nightWake: 'Dậy MỖI ĐÊM cùng bầy Sói. Quyền Nguyền bật ngay trong lượt này, không có lượt riêng.',
+      howToPlay: 'Trong lượt bầy Sói, bấm nút "Nguyền con mồi đêm nay" trước khi cả bầy chốt. Con mồi sẽ hóa Sói thay vì chết, sáng ra được báo riêng trên thẻ bài.',
+      winRule: WIN_WOLF,
+      tip: 'Nguyền chỉ thành khi vết cắn đáng lẽ giết được người đó. Gặp người được Bảo Vệ che, Già Làng còn giáp, Sát Nhân, hoặc người chết vì lý do khác trong đêm thì không thành và bạn VẪN GIỮ quyền. Gặp Bán Sói thì họ tự hóa Sói, bạn cũng không mất quyền.',
+      speechGuide: 'Vai Sói Đầu Đàn, thuộc phe Ma Sói. Bạn đi săn cùng bầy Sói mỗi đêm. Một lần duy nhất trong ván, bạn được dùng quyền Nguyền để con mồi hóa thành Ma Sói thay vì chết. Người bị nguyền bỏ vai cũ, sáng hôm sau được báo riêng trên thẻ bài. Nếu lời nguyền không thành thì bạn vẫn còn quyền dùng lại.',
       weight: 1.0
     },
     guard: {
       id: 'guard',
+      code: 'BV',
       name: 'Bảo Vệ',
       icon: '🛡️',
       team: 'villager',
       teamName: 'Phe Dân Làng',
       bgImage: 'assets/roles/guard.webp',
       themeColor: '#06b6d4',
-      desc: 'Mỗi đêm chọn 1 người (kể cả bản thân) để bảo vệ khỏi nanh vuốt Ma Sói. Không được bảo vệ cùng 1 người 2 đêm liên tiếp.',
-      nightWake: 'Thức dậy MỖI ĐÊM trước lượt Phù Thủy để chọn 1 người được khiên bảo vệ.',
-      howToPlay: 'Chọn 1 người (có thể tự bảo vệ mình) để chặn đòn cắn của Ma Sói hoặc đòn cắn kết hợp trong đêm đó. Không thể chọn cùng 1 người 2 đêm liên tiếp, nên phải luân phiên chiến thuật.',
-      winRule: 'Thắng cùng Phe Dân Làng khi toàn bộ Ma Sói và Sát Nhân bị loại.',
-      tip: 'Bảo Vệ chỉ chắn được nanh vuốt Ma Sói, KHÔNG chặn được Bình Độc của Phù Thủy hay dao của Sát Nhân. Nếu đêm qua không ai chết, hãy âm thầm để ý người bạn vừa bảo vệ.',
-      speechGuide: 'Vai Bảo Vệ, thuộc phe Dân Làng. Mỗi đêm bạn thức dậy chọn một người, kể cả chính mình, để bảo vệ khỏi bị Ma Sói cắn. Luật cấm bảo vệ cùng một người hai đêm liên tiếp. Lưu ý khiên Bảo Vệ chỉ chống được Sói cắn, không đỡ được độc của Phù Thủy hay đòn của Sát Nhân.',
+      desc: 'Mỗi đêm che chở 1 người (kể cả chính mình) khỏi vết cắn của Sói và nhát dao của Sát Nhân.',
+      nightWake: 'Dậy MỖI ĐÊM, trước khi Sói và Sát Nhân ra tay.',
+      howToPlay: 'Chọn 1 người để che chở. Không được chọn cùng một người hai đêm liên tiếp.',
+      winRule: WIN_VILLAGE,
+      tip: 'Khiên chặn được Sói cắn, Sói Đầu Đàn nguyền và Sát Nhân đâm. Khiên KHÔNG chặn được Bình Độc của Phù Thủy.',
+      speechGuide: 'Vai Bảo Vệ, thuộc phe Dân Làng. Mỗi đêm bạn chọn một người, kể cả chính mình, để che chở khỏi Ma Sói và Sát Nhân. Bạn không được che chở cùng một người hai đêm liên tiếp. Khiên của bạn không chặn được bình độc của Phù Thủy.',
       weight: 1.0
     },
     seer: {
       id: 'seer',
+      code: 'TT',
       name: 'Tiên Tri',
       icon: '🔮',
       team: 'villager',
       teamName: 'Phe Dân Làng',
       bgImage: 'assets/roles/seer.webp',
       themeColor: '#a855f7',
-      desc: 'Mỗi đêm chọn soi 1 người chơi để biết họ thuộc Phe Ma Sói hay Phe Dân Làng.',
-      nightWake: 'Thức dậy MỖI ĐÊM sau lượt Bảo Vệ để soi 1 người.',
-      howToPlay: 'Chọn 1 người chưa bị loại để kiểm tra phe: hệ thống báo họ là "Phe Ma Sói" hoặc "Không phải Sói / Phe Dân Làng". Ban ngày cân nhắc lúc nào cần công khai kết quả soi để dẫn dắt phiếu treo cổ mà không bị Sói cắn quá sớm.',
-      winRule: 'Thắng cùng Phe Dân Làng khi loại hết Ma Sói và Sát Nhân.',
-      tip: 'Bán Sói khi chưa bị Sói cắn vẫn soi ra Phe Dân Làng; chỉ sau khi bị cắn hóa Sói mới soi ra Phe Ma Sói. Sát Nhân và Thằng Ngố không mang dòng máu Sói nên kết quả soi không báo là Ma Sói.',
-      speechGuide: 'Vai Tiên Tri, thuộc phe Dân Làng. Mỗi đêm bạn thức dậy chọn soi một người để biết người đó có phải Ma Sói hay không. Ban ngày hãy khéo léo chia sẻ thông tin soi đúng lúc để dẫn dắt dân làng treo cổ Sói mà không tự lộ quá sớm.',
+      desc: 'Mỗi đêm soi 1 người để biết người đó LÀ SÓI hay KHÔNG PHẢI SÓI.',
+      nightWake: 'Dậy MỖI ĐÊM, sau Phù Thủy.',
+      howToPlay: 'Chọn 1 người để soi. Mọi kết quả được ghi vào Sổ tay trong thẻ bài của bạn, giữ thẻ là xem lại được. Hãy cân nhắc lúc nào nên nói ra.',
+      winRule: WIN_VILLAGE,
+      tip: '"Không phải Sói" chưa chắc là người tốt: Sát Nhân và Thằng Ngố cũng hiện như vậy. Bán Sói chỉ hiện LÀ SÓI sau khi đã hóa Sói, nên bạn được soi lại người cũ.',
+      speechGuide: 'Vai Tiên Tri, thuộc phe Dân Làng. Mỗi đêm bạn soi một người để biết người đó là Sói hay không phải Sói. Sát Nhân và Thằng Ngố cũng hiện là không phải Sói. Có người về sau mới hóa Sói, nên bạn được phép soi lại người cũ.',
       weight: 1.0
     },
     witch: {
       id: 'witch',
+      code: 'PT',
       name: 'Phù Thủy',
       icon: '🧪',
       team: 'villager',
       teamName: 'Phe Dân Làng',
       bgImage: 'assets/roles/witch.webp',
       themeColor: '#10b981',
-      desc: 'Có 1 Bình Cứu (chữa người bị Sói cắn đêm nay) và 1 Bình Độc (giết 1 người bất kỳ). Mỗi bình chỉ dùng 1 lần cả ván.',
-      nightWake: 'Thức dậy MỖI ĐÊM sau lượt Ma Sói (trừ khi đã dùng hết cả 2 bình).',
-      howToPlay: 'Khi vào lượt, màn hình cho bạn biết đêm nay ai đang sắp chết vì Sói cắn (nếu người đó chưa bị Bảo Vệ đỡ hoặc chưa bị Nguyền). Bạn có thể bấm dùng Bình Cứu để cứu họ, và/hoặc chọn dùng Bình Độc lên 1 người bạn nghi ngờ, hoặc bỏ qua để giữ thuốc.',
-      winRule: 'Thắng cùng Phe Dân Làng khi loại hết Ma Sói và Sát Nhân.',
-      tip: 'Không nên ném Bình Độc quá vội ở đêm 1. Khi đã dùng Bình Cứu cho ai, người đó là nhân chứng cực mạnh để bạn tin tưởng ban ngày.',
-      speechGuide: 'Vai Phù Thủy, thuộc phe Dân Làng. Bạn có một Bình Cứu và một Bình Độc, mỗi bình chỉ dùng một lần cả ván. Mỗi đêm bạn sẽ thấy ai vừa bị Sói cắn để quyết định có cứu hay không, đồng thời có thể ném Bình Độc loại một người bạn nghi là Sói.',
+      desc: 'Có 1 Bình Cứu và 1 Bình Độc, mỗi bình dùng 1 lần cả ván. Còn Bình Cứu thì được báo ai thật sự sắp chết.',
+      nightWake: 'Được gọi MỖI ĐÊM, sau khi Sói và Sát Nhân ra tay. Hết thuốc vẫn được gọi để không ai đoán ra.',
+      howToPlay: 'Bình Cứu: cứu 1 người trong danh sách sắp chết (kể cả chính bạn). Bình Độc: giết 1 người bất kỳ. Được dùng cả hai bình trong cùng một đêm.',
+      winRule: WIN_VILLAGE,
+      tip: 'Người đã được Bảo Vệ che, hoặc đang hóa Sói, sẽ KHÔNG hiện trong danh sách sắp chết, nên bạn không bao giờ phí Bình Cứu.',
+      speechGuide: 'Vai Phù Thủy, thuộc phe Dân Làng. Bạn có một bình cứu và một bình độc, mỗi bình dùng một lần cả ván. Mỗi đêm bạn được báo ai thật sự sắp chết, dù là do Sói hay Sát Nhân, để quyết định có cứu hay không. Bạn cũng có thể đầu độc một người bất kỳ.',
       weight: 1.0
     },
     hunter: {
       id: 'hunter',
+      code: 'TS',
       name: 'Thợ Săn',
       icon: '🏹',
       team: 'villager',
       teamName: 'Phe Dân Làng',
       bgImage: 'assets/roles/hunter.webp',
       themeColor: '#f59e0b',
-      desc: 'Khi bị Sói cắn hoặc treo cổ, bạn hô bắn ở ngoài đời rồi tự bấm chọn người bị bắn trên điện thoại để Bot tiếp tục!',
-      nightWake: 'Ngủ ban đêm như dân thường. Chỉ kích hoạt kỹ năng ngay khoảnh khắc bạn bị loại (bị Sói cắn, Sát Nhân đâm hoặc bị treo cổ).',
-      howToPlay: 'Trong ván cứ chơi và suy luận như dân làng. Ngay khi bạn chết (sáng bị lật bài chết đêm hoặc ban ngày bị treo cổ), điện thoại của bạn sẽ mở bảng "Chọn 1 người để bắn kéo theo" — hãy chọn mục tiêu nghi nhất hoặc bỏ qua.',
-      winRule: 'Thắng cùng Phe Dân Làng khi tiêu diệt hết Ma Sói và Sát Nhân.',
-      tip: 'Nếu bạn là Tình Nhân và chết theo dây chuyền vì người yêu chết, hoặc chết vì Bình Độc Phù Thủy, hãy xem thông báo trên màn hình xem súng có kích hoạt hay không. Cố gắng chỉ rõ đối tượng tình nghi trước khi chết.',
-      speechGuide: 'Vai Thợ Săn, thuộc phe Dân Làng. Ban đêm bạn ngủ bình thường. Khi bạn bị loại bởi Sói cắn, Sát Nhân hoặc bị làng treo cổ, súng Thợ Săn sẽ kích hoạt để bạn kéo theo một người chết chung ngay trên điện thoại.',
+      desc: 'Hễ chết là được bắn 1 người chết theo, dù chết vì lý do gì.',
+      nightWake: 'Ngủ suốt đêm. Chỉ ra tay khi vừa chết.',
+      howToPlay: 'Bị cắn, bị đâm, trúng độc, bị treo cổ hay chết theo người yêu thì bạn đều được bắn. Điện thoại hiện bảng chọn người, hãy hô bắn rồi bấm tên người đó, hoặc bỏ qua.',
+      winRule: WIN_VILLAGE,
+      tip: 'Nếu đã hóa Sói thì bạn không còn là Thợ Săn nữa, chết sẽ không được bắn.',
+      speechGuide: 'Vai Thợ Săn, thuộc phe Dân Làng. Ban đêm bạn ngủ bình thường. Hễ bạn chết, dù vì bất cứ lý do gì, bạn được bắn một người chết theo. Bạn cũng có thể chọn không bắn ai.',
       weight: 1.0
     },
     cupid: {
       id: 'cupid',
+      code: 'TY',
       name: 'Thần Tình Yêu',
       icon: '💘',
       team: 'villager',
       teamName: 'Phe Dân Làng',
       bgImage: 'assets/roles/cupid.webp',
       themeColor: '#ec4899',
-      desc: 'Đêm đầu tiên ghép đôi 2 người thành Cặp Đôi Tình Nhân. Nếu 1 người chết, người kia chết theo! Nếu 2 người khác phe, họ thành Phe Thứ 3 Cặp Đôi.',
-      nightWake: 'CHỈ thức dậy ĐÊM ĐẦU TIÊN (Đêm 1) để chọn 2 người ghép đôi.',
-      howToPlay: 'Ở Đêm 1, chọn 2 người bất kỳ (có thể chọn cả chính mình). Sau khi ghép xong, cả 2 người đó sẽ nhận thông báo biết tên người yêu và phe của cặp đôi. Từ Đêm 2 trở đi bạn ngủ luôn ban đêm như Dân Làng.',
-      winRule: 'Thắng theo Phe Dân Làng (trừ khi chính bạn tự ghép mình với một Ma Sói/Sát Nhân thành Cặp Đôi khác phe thì bạn đổi sang Phe Thứ 3 Cặp Đôi!).',
-      tip: 'QUAN TRỌNG: Tình nhân với Sói KHÔNG thức dậy cùng bầy Sói ban đêm! Chỉ ai thực sự mang vai Sói mới dậy cùng bầy Sói, còn người dân kia vẫn ngủ — họ chỉ bảo vệ nhau vào ban ngày và cùng thắng nếu là 2 người cuối cùng.',
-      speechGuide: 'Vai Thần Tình Yêu. Bạn chỉ thức dậy duy nhất đêm đầu tiên để ghép đôi hai người thành Cặp Đôi Tình Nhân. Hai người yêu nhau sẽ biết mặt nhau và nếu một người chết thì người kia chết theo. Lưu ý quan trọng: nếu một Dân Làng yêu một Ma Sói, người Dân đó KHÔNG thức dậy cùng bầy Sói ban đêm, mà chỉ bảo vệ nhau ban ngày để thành Phe Thứ Ba sống sót tới cuối.',
+      desc: 'Đêm 1 ghép đôi 2 người. Một người chết, người kia chết theo. Ai yêu phải Ma Sói thì hóa Ma Sói!',
+      nightWake: 'CHỈ dậy ĐÊM 1, trước tất cả các vai khác.',
+      howToPlay: 'Chọn 2 người bất kỳ, kể cả chính mình. Sau đó cả làng cùng mở mắt xem thẻ bài: hai người yêu biết tên nhau, ai hóa Sói cũng biết ngay. Từ Đêm 2 bạn ngủ như dân thường.',
+      winRule: WIN_VILLAGE,
+      tip: 'Bạn biết ai là cặp đôi nhưng KHÔNG biết họ là dân hay đã thành Sói. Hô hào giết cặp đôi có thể diệt được 2 Sói, mà cũng có thể mất oan 2 dân.',
+      speechGuide: 'Vai Thần Tình Yêu, thuộc phe Dân Làng. Đêm đầu tiên bạn ghép đôi hai người. Từ đó một người chết thì người kia chết theo. Nếu một trong hai là Ma Sói thì người kia cũng hóa Ma Sói và vào bầy ngay đêm đó. Nếu cả hai không phải Sói thì họ giữ nguyên vai và phe của mình. Không có phe cặp đôi riêng.',
       weight: 1.0
     },
     elder: {
       id: 'elder',
+      code: 'GL',
       name: 'Già Làng',
       icon: '🧓',
       team: 'villager',
       teamName: 'Phe Dân Làng',
       bgImage: 'assets/roles/elder.webp',
       themeColor: '#d97706',
-      desc: 'Có 2 mạng trước nanh vuốt Ma Sói (Sói cắn lần đầu chỉ mất giáp, cắn lần 2 mới chết). Bị độc, Sát Nhân đâm, bắn hoặc treo cổ thì chết ngay.',
-      nightWake: 'Ngủ ban đêm như dân thường; lá chắn nội tại tự kích hoạt khi bị Sói cắn lần đầu.',
-      howToPlay: 'Chơi như một dân làng uy tín. Nếu đêm nay Sói cắn trúng bạn lần đầu, bạn vẫn sống và mất 1 lớp giáp (được báo ngầm ở thẻ bài), sáng hôm sau không có người chết nếu không có đòn khác.',
-      winRule: 'Thắng cùng Phe Dân Làng khi loại hết Ma Sói và Sát Nhân.',
-      tip: 'Khi bạn đã mất 1 giáp, đừng nhận vơ mình được Bảo Vệ cứu nếu có Bảo Vệ thật ngoài đời — cẩn thận kẻo bị Ma Sói cắn bồi đêm kế tiếp hoặc bị Sát Nhân xiên.',
-      speechGuide: 'Vai Già Làng, thuộc phe Dân Làng. Bạn ngủ ban đêm nhưng sở hữu hai mạng trước nanh vuốt Ma Sói: lần đầu bị Sói cắn chỉ làm bạn mất lớp giáp và vẫn sống sót, lần cắn thứ hai mới chết. Tuy nhiên nếu bị treo cổ, trúng độc hay bị Sát Nhân ám sát thì bạn chết ngay.',
+      desc: 'Có 1 lớp giáp chống Sói: lần đầu bị Sói cắn chỉ vỡ giáp, lần thứ hai mới chết.',
+      nightWake: 'Ngủ suốt đêm. Giáp tự đỡ khi bị Sói cắn lần đầu.',
+      howToPlay: 'Chơi như dân làng. Đêm nào giáp vỡ, sáng hôm sau thẻ bài báo riêng cho bạn biết.',
+      winRule: WIN_VILLAGE,
+      tip: 'Giáp chỉ chống Sói. Sát Nhân đâm, trúng độc, bị bắn, bị treo cổ hoặc chết theo người yêu thì bạn chết ngay.',
+      speechGuide: 'Vai Già Làng, thuộc phe Dân Làng. Lần đầu bị Sói cắn bạn chỉ vỡ giáp và vẫn sống, lần thứ hai mới chết. Sáng hôm sau thẻ bài sẽ báo riêng cho bạn biết giáp đã vỡ. Giáp không chống được Sát Nhân, bình độc, súng Thợ Săn hay treo cổ.',
       weight: 1.0
     },
     jester: {
       id: 'jester',
-      name: 'Thằng Ngố (Kẻ Chán Đời)',
+      code: 'NG',
+      name: 'Thằng Ngố',
       icon: '🃏',
       team: 'neutral',
-      teamName: 'Phe Thứ 3 (Độc Lập)',
+      teamName: 'Chơi một mình',
       bgImage: 'assets/roles/jester.webp',
       themeColor: '#f43f5e',
-      desc: 'Bạn thuộc Phe Thứ 3 độc lập! Mục tiêu duy nhất: đánh lừa cả làng biểu quyết TREO CỔ bạn vào ban ngày để thắng ngay lập tức (nếu chết ban đêm thì thua).',
-      nightWake: 'Không thức dậy ban đêm.',
-      howToPlay: 'Ban ngày hãy diễn thật khéo để mọi người nghi bạn là Ma Sói (nói mâu thuẫn nhẹ, nhận bừa vai Tiên Tri hoặc né câu hỏi vừa đủ) sao cho cả làng bỏ phiếu TREO CỔ bạn. Đừng lộ liễu quá khiến dân biết bạn là Thằng Ngố và bỏ qua không thèm treo!',
-      winRule: 'THẮNG ĐỘC LẬP NGAY LẬP TỨC ngay khoảnh khắc bị làng biểu quyết treo cổ ban ngày. Nếu bị Sói cắn, Sát Nhân giết hoặc bị bắn/độc chết thì tính là thua.',
-      tip: 'Không được tự nhận mình là Thằng Ngố — hãy giả vờ như đang gồng mình chối tội Sói để người khác hăng hái vote treo bạn.',
-      speechGuide: 'Vai Thằng Ngố, thuộc Phe Thứ Ba độc lập. Bạn không dậy ban đêm. Mục tiêu duy nhất của bạn là diễn sao cho cả làng nghi ngờ và bỏ phiếu treo cổ bạn vào ban ngày, khi đó bạn thắng ngay lập tức. Nếu bạn chết vào ban đêm thì sẽ thua.',
+      desc: 'Chơi một mình. Chỉ có một cách thắng: để cả làng TREO CỔ bạn.',
+      nightWake: 'Ngủ suốt đêm.',
+      howToPlay: 'Diễn sao cho vừa đủ đáng nghi để cả làng bỏ phiếu treo cổ bạn. Lộ liễu quá thì không ai treo nữa.',
+      winRule: 'Thắng ngay lập tức, một mình, khi bị cả làng treo cổ. Chết kiểu khác là thua.',
+      tip: 'Tiên Tri soi bạn thấy "Không phải Sói". Nếu bạn yêu phải Sói thì bạn hóa Sói và thắng thua theo bầy Sói, không còn là Thằng Ngố.',
+      speechGuide: 'Vai Thằng Ngố, chơi một mình. Bạn chỉ thắng khi bị cả làng bỏ phiếu treo cổ, lúc đó ván kết thúc ngay và chỉ mình bạn thắng. Chết kiểu khác là bạn thua.',
       weight: 1.0
     },
     serial_killer: {
       id: 'serial_killer',
+      code: 'SN',
       name: 'Sát Nhân',
       icon: '🗡️',
       team: 'neutral',
-      teamName: 'Phe Thứ 3 (Độc Lập)',
+      teamName: 'Chơi một mình',
       bgImage: 'assets/roles/serial_killer.webp',
       themeColor: '#e11d48',
-      desc: 'Thuộc Phe Thứ 3 độc lập! Mỗi đêm thức dậy chọn ám sát 1 người. Thắng khi trở thành người sống sót cuối cùng!',
-      nightWake: 'Thức dậy MỖI ĐÊM một mình để chọn ám sát 1 người (xuyên qua khiên Bảo Vệ).',
-      howToPlay: 'Mỗi đêm bạn tự chọn 1 nạn nhân để hạ sát — đòn của bạn không bị Bảo Vệ chặn. Bạn không cùng phe với Dân Làng cũng không cùng phe với Ma Sói, nên ban ngày cần khéo léo giữ thế cân bằng để Sói và Dân tự triệt tiêu lẫn nhau.',
-      winRule: 'THẮNG ĐỘC LẬP khi tiêu diệt tất cả đối thủ (hoặc còn lại 1–2 người khi không còn phe khác áp đảo và bạn sống sót cuối cùng).',
-      tip: 'Đừng vội giết hết Ma Sói khi Dân Làng còn quá đông, vì khi hết Sói cả làng sẽ dồn phiếu truy tìm Sát Nhân.',
-      speechGuide: 'Vai Sát Nhân, thuộc Phe Thứ Ba độc lập. Mỗi đêm bạn thức dậy một mình chọn ám sát một người, đòn đánh xuyên qua khiên của Bảo Vệ. Bạn phải loại cả phe Dân lẫn phe Sói để trở thành người sống sót cuối cùng mới chiến thắng.',
+      desc: 'Chơi một mình. Mỗi đêm đâm 1 người. Sói cắn không chết. Thắng khi chỉ còn bạn với nhiều nhất 1 người nữa.',
+      nightWake: 'Dậy MỖI ĐÊM một mình, ngay sau bầy Sói.',
+      howToPlay: 'Mỗi đêm chọn 1 nạn nhân. Nhát dao bị Bảo Vệ chặn và Phù Thủy cứu được. Ban ngày giữ mình đừng để bị treo cổ, vì đó là mối nguy lớn nhất của bạn.',
+      winRule: 'Thắng một mình khi còn sống mà chỉ còn nhiều nhất 1 người khác, dù người đó là ai.',
+      tip: 'Còn Sát Nhân thì cả Dân lẫn Sói đều chưa thể thắng, nên cả hai phe đều muốn tìm ra bạn. Sói cắn trúng bạn thì không ai chết.',
+      speechGuide: 'Vai Sát Nhân, chơi một mình. Mỗi đêm bạn đâm một người. Ma Sói cắn bạn không chết, nhưng bạn vẫn có thể bị đầu độc, bị bắn hoặc bị treo cổ. Bạn thắng khi còn sống mà chỉ còn nhiều nhất một người khác.',
       weight: 1.0
     },
     villager: {
       id: 'villager',
+      code: 'DL',
       name: 'Dân Làng',
       icon: '🧑‍🌾',
       team: 'villager',
       teamName: 'Phe Dân Làng',
       bgImage: 'assets/roles/villager.webp',
       themeColor: '#eab308',
-      desc: 'Không có chức năng đặc biệt ban đêm. Hãy lắng nghe, suy luận ban ngày để tìm ra Ma Sói!',
-      nightWake: 'Ngủ suốt ban đêm, không mở mắt/thao tác.',
-      howToPlay: 'Ban ngày là sân chơi chính của bạn: quan sát nét mặt, nhớ lại ai bênh ai, ai né tránh vote, đặt câu hỏi thẳng và tổng hợp thông tin từ Tiên Tri, Thám Tử, Phù Thủy để bỏ phiếu treo đúng Sói.',
-      winRule: 'Thắng cùng Phe Dân Làng khi loại hết Ma Sói và Sát Nhân.',
-      tip: 'Dân Làng đôi khi có thể "đỡ đạn" giả vờ có chức năng để dụ Sói cắn nhầm, giữ mạng cho Tiên Tri hoặc Phù Thủy thật.',
-      speechGuide: 'Vai Dân Làng, thuộc phe Dân Làng. Bạn ngủ suốt ban đêm và không có kỹ năng đặc biệt. Sức mạnh của bạn nằm ở ban ngày: lắng nghe lập luận, soi sự mâu thuẫn trong lời nói và bỏ phiếu chính xác để treo cổ Ma Sói.',
+      desc: 'Không có chức năng ban đêm. Vũ khí của bạn là lời nói và lá phiếu ban ngày.',
+      nightWake: 'Ngủ suốt đêm.',
+      howToPlay: 'Để ý ai bênh ai, ai đổi phiếu phút cuối, ai im lặng. Hỏi thẳng và bỏ phiếu theo lập luận của mình.',
+      winRule: WIN_VILLAGE,
+      tip: 'Bạn có thể giả vờ có chức năng để dụ Sói cắn mình, giữ mạng cho Tiên Tri và Phù Thủy thật.',
+      speechGuide: 'Vai Dân Làng, thuộc phe Dân Làng. Bạn ngủ suốt đêm và không có chức năng đặc biệt. Sức mạnh của bạn nằm ở ban ngày: lắng nghe, đặt câu hỏi và bỏ phiếu treo cổ đúng Ma Sói.',
       weight: 1.0
     },
     spellcaster: {
       id: 'spellcaster',
+      code: 'PC',
       name: 'Pháp Sư Câm',
       icon: '🤐',
       team: 'villager',
@@ -237,15 +253,16 @@ window.GameData = window.GameData || {};
       themeColor: '#6366f1',
       weight: 1.0,
       isNewV4: true,
-      desc: 'Mỗi đêm chọn 1 người bị khóa miệng: sáng hôm sau người đó tuyệt đối không được nói chuyện hay ra dấu ngoài đời suốt vòng thảo luận!',
-      nightWake: 'Thức dậy MỖI ĐÊM để chọn 1 người bị dính bùa Câm (không được phép khóa miệng cùng 1 người 2 đêm liên tiếp).',
-      howToPlay: 'Chọn người bạn muốn bịt miệng vào ban ngày kế tiếp (ví dụ người nói quá nhiều hoặc đối tượng nghi vấn). Người bị khóa miệng vẫn được ĐỌC thông tin trên máy và VẪN ĐƯỢC BỎ PHIẾU treo cổ như bình thường, chỉ bị cấm nói chuyện và ra ký hiệu ngoài đời suốt buổi thảo luận.',
-      winRule: 'Thắng cùng Phe Dân Làng khi loại hết Ma Sói và Sát Nhân.',
-      tip: 'Cẩn thận đừng khóa miệng Tiên Tri hoặc người đang giữ manh mối quan trọng! Nếu khóa trúng Sói đầu sỏ hay Kẻ nói dối, làng sẽ có một ngày thảo luận cực kỳ dễ thở.',
-      speechGuide: 'Vai Pháp Sư Câm, thuộc phe Dân Làng. Mỗi đêm bạn thức dậy chọn một người để khóa miệng, không chọn cùng một người hai đêm liền. Sáng hôm sau người bị nguyền tuyệt đối không được nói hay ra dấu trong lúc thảo luận, nhưng họ vẫn được bỏ phiếu như bình thường.',
+      desc: 'Mỗi đêm khóa miệng 1 người: suốt ngày hôm sau người đó không được nói hay ra dấu.',
+      nightWake: 'Dậy MỖI ĐÊM, sau cùng.',
+      howToPlay: 'Chọn 1 người để khóa miệng ngày mai, hoặc bỏ qua. Không được khóa cùng một người hai đêm liên tiếp. Người bị khóa vẫn được bỏ phiếu bình thường.',
+      winRule: WIN_VILLAGE,
+      tip: 'Cẩn thận kẻo khóa trúng Tiên Tri. Nếu người bạn chọn chết ngay trong đêm thì hôm sau không ai bị khóa.',
+      speechGuide: 'Vai Pháp Sư Câm, thuộc phe Dân Làng. Mỗi đêm bạn chọn một người để khóa miệng. Suốt ngày hôm sau người đó không được nói hay ra dấu, nhưng vẫn được bỏ phiếu. Bạn không được khóa cùng một người hai đêm liên tiếp.'
     },
     detective: {
       id: 'detective',
+      code: 'TD',
       name: 'Thám Tử',
       icon: '🕵️‍♂️',
       team: 'villager',
@@ -254,15 +271,16 @@ window.GameData = window.GameData || {};
       themeColor: '#0ea5e9',
       weight: 1.0,
       isNewV4: true,
-      desc: 'Mỗi đêm chọn soi 2 người chơi bất kỳ để biết họ đang thuộc CÙNG PHE hay KHÁC PHE.',
-      nightWake: 'Thức dậy MỖI ĐÊM để chọn đúng 2 người chơi khác nhau và nhận kết quả tức thì.',
-      howToPlay: 'Chọn cặp A và B mỗi đêm. Màn hình sẽ báo ngay "Cùng phe" hoặc "Khác phe" theo 3 nhóm (Dân Làng / Ma Sói / Phe Thứ 3). Ghép các cặp soi qua nhiều đêm để khoanh vùng ai đang ở phe nào.',
-      winRule: 'Thắng cùng Phe Dân Làng khi loại hết Ma Sói và Sát Nhân.',
-      tip: 'Nếu đêm 1 bạn soi A và B là "Khác phe", đêm 2 hãy thử soi A với C (hoặc với chính bạn!) để bẻ khóa xem ai mới là phe Sói hoặc Phe Thứ 3.',
-      speechGuide: 'Vai Thám Tử, thuộc phe Dân Làng. Mỗi đêm bạn thức dậy chọn hai người chơi bất kỳ để kiểm tra xem họ đang ở cùng phe hay khác phe. Bằng cách ghép cặp qua từng đêm, bạn sẽ nhanh chóng khoanh vùng được Ma Sói và Phe Thứ Ba.',
+      desc: 'Mỗi đêm chọn 2 người khác để biết họ CÙNG PHE hay KHÁC PHE.',
+      nightWake: 'Dậy MỖI ĐÊM, sau Tiên Tri.',
+      howToPlay: 'Chọn 2 người (trừ chính bạn). Kết quả được ghi vào Sổ tay trong thẻ bài. Ghép kết quả nhiều đêm để khoanh vùng.',
+      winRule: WIN_VILLAGE,
+      tip: 'Có 4 phe: Dân, Sói, Sát Nhân và Thằng Ngố. "Khác phe" không có nghĩa là chắc chắn có Sói.',
+      speechGuide: 'Vai Thám Tử, thuộc phe Dân Làng. Mỗi đêm bạn chọn hai người khác để biết họ cùng phe hay khác phe. Sát Nhân và Thằng Ngố mỗi người là một phe riêng, nên khác phe chưa chắc là có Sói.'
     },
     cursed_villager: {
       id: 'cursed_villager',
+      code: 'BS',
       name: 'Bán Sói',
       icon: '🌘',
       team: 'villager',
@@ -271,15 +289,16 @@ window.GameData = window.GameData || {};
       themeColor: '#f97316',
       weight: 1.0,
       isNewV4: true,
-      desc: 'Ban đầu là Dân Làng bình thường. Nhưng nếu ban đêm bị Ma Sói cắn, bạn không chết mà lập tức hóa thành Ma Sói gia nhập bầy!',
-      nightWake: 'Khi còn là Dân: ngủ ban đêm. Nếu bị Ma Sói cắn và chuyển hóa: từ đêm hôm sau thức dậy cùng bầy Sói!',
-      howToPlay: 'Lúc đầu bạn hoàn toàn thuộc Phe Dân Làng, ngủ ban đêm và chơi bình thường để phe Dân thắng. Nhưng nếu Ma Sói lỡ chọn cắn bạn vào ban đêm (và bạn không được Bảo Vệ che), bạn không chết mà biến thành Ma Sói — sáng ra bạn nhận thẻ Sói mới và từ đó chơi theo Phe Ma Sói!',
-      winRule: 'Thắng cùng Phe Dân Làng nếu chưa bị hóa Sói; thắng cùng Phe Ma Sói nếu đã bị Sói cắn chuyển hóa.',
-      tip: 'Trước khi bị cắn, Tiên Tri soi bạn vẫn ra Phe Dân Làng! Sau khi chuyển hóa thành Sói, Tiên Tri soi lại sẽ ra Phe Ma Sói và bạn cần quay xe bảo vệ đồng bọn Sói.',
-      speechGuide: 'Vai Bán Sói. Ban đầu bạn thuộc phe Dân Làng và ngủ ban đêm bình thường. Nhưng nếu ban đêm bị Ma Sói cắn, bạn không chết mà hóa thành Ma Sói gia nhập bầy, đổi sang phe Ma Sói và thức dậy cùng bầy Sói từ đêm tiếp theo.',
+      desc: 'Đang là dân. Nhưng nếu bị Sói cắn, bạn không chết mà hóa thành Ma Sói!',
+      nightWake: 'Ngủ suốt đêm khi còn là dân. Đã hóa Sói thì đêm sau dậy cùng bầy.',
+      howToPlay: 'Chơi hết mình cho Phe Dân. Nếu đêm nào Sói cắn trúng bạn, sáng ra thẻ bài báo riêng rằng bạn đã hóa Sói. Từ lúc đó bạn đổi phe.',
+      winRule: 'Chưa hóa Sói: thắng cùng Phe Dân. Đã hóa Sói: thắng cùng bầy Sói.',
+      tip: 'Bạn chỉ hóa Sói khi bị Sói cắn hoặc khi yêu phải Sói. Sát Nhân đâm, trúng độc, bị bắn hay bị treo cổ thì bạn chết như người thường.',
+      speechGuide: 'Vai Bán Sói. Ban đầu bạn thuộc phe Dân Làng. Nếu bị Ma Sói cắn, bạn không chết mà hóa thành Ma Sói. Sáng hôm sau thẻ bài sẽ báo riêng cho bạn, và từ đêm kế tiếp bạn thức dậy cùng bầy Sói.'
     },
     avenger: {
       id: 'avenger',
+      code: 'KB',
       name: 'Kẻ Báo Thù',
       icon: '⚔️',
       team: 'villager',
@@ -288,12 +307,12 @@ window.GameData = window.GameData || {};
       themeColor: '#b91c1c',
       weight: 1.0,
       isNewV4: true,
-      desc: 'Nếu bị cả làng biểu quyết TREO CỔ ban ngày, bạn lập tức kích hoạt lời nguyền kéo theo 1 người bất kỳ chết chung!',
-      nightWake: 'Ngủ suốt ban đêm. Kỹ năng CHỈ kích hoạt khi bạn bị treo cổ ban ngày.',
-      howToPlay: 'Khác với Thợ Săn: nếu bị Sói cắn ban đêm thì bạn chết bình thường và KHÔNG kéo theo ai. Nhưng nếu ban ngày bạn bị làng bỏ phiếu TREO CỔ, điện thoại sẽ hiện bảng cho bạn chỉ định 1 người chết chung ngay tại chỗ!',
-      winRule: 'Thắng cùng Phe Dân Làng khi tiêu diệt hết Ma Sói và Sát Nhân.',
-      tip: 'Hãy công khai hoặc úp mở vai trò khi sắp bị oan treo cổ — Ma Sói thường rất ngại hùa vote treo Kẻ Báo Thù vì sợ bị kéo chết theo.',
-      speechGuide: 'Vai Kẻ Báo Thù, thuộc phe Dân Làng. Bạn ngủ ban đêm. Nếu bị Sói cắn ban đêm bạn chết bình thường, nhưng nếu bị cả làng bỏ phiếu treo cổ vào ban ngày, bạn sẽ kích hoạt trả thù để kéo theo một người bất kỳ chết chung ngay lập tức.',
+      desc: 'Nếu bị cả làng TREO CỔ, bạn kéo theo 1 người chết chung.',
+      nightWake: 'Ngủ suốt đêm.',
+      howToPlay: 'Bị treo cổ thì điện thoại hiện bảng để bạn chọn 1 người kéo theo, hoặc bỏ qua. Chết kiểu khác thì không kéo theo được ai.',
+      winRule: WIN_VILLAGE,
+      tip: 'Khác Thợ Săn ở chỗ: Thợ Săn chết kiểu gì cũng được bắn, còn bạn CHỈ trả thù khi bị treo cổ.',
+      speechGuide: 'Vai Kẻ Báo Thù, thuộc phe Dân Làng. Nếu bạn bị cả làng bỏ phiếu treo cổ, bạn được kéo theo một người chết chung. Chết kiểu khác thì bạn không kéo theo được ai.'
     }
   };
 
@@ -301,37 +320,51 @@ window.GameData = window.GameData || {};
     {
       id: 'lovers_wolf',
       icon: '💘',
-      title: 'Tình nhân với Sói có dậy cùng bầy Sói ban đêm không?',
-      answer: 'KHÔNG! Chỉ người mang vai Ma Sói / Sói Đầu Đàn / Bán Sói đã hóa Sói mới được thức dậy cùng bầy Sói ban đêm. Nếu Thần Tình Yêu ghép 1 Dân Làng với 1 Ma Sói, người Dân đó vẫn ngủ suốt đêm (không biết mặt bầy Sói). Hai người chỉ biết mặt nhau qua thẻ bài riêng và thành Phe Thứ 3 Cặp Đôi — nếu 1 người chết thì người kia chết theo.',
-      speechText: 'Giải đáp luật Tình Nhân với Ma Sói: Câu trả lời là Không! Người thuộc phe Dân dù được ghép đôi với Ma Sói vẫn ngủ vào ban đêm và không thức dậy cùng bầy Sói. Chỉ có người mang vai Sói mới dậy cắn người. Hai người yêu nhau chỉ biết nhau là Cặp Đôi và cần bảo vệ nhau vào ban ngày để sống sót đến cuối ván.'
+      title: 'Được se duyên thì chuyện gì xảy ra?',
+      answer: 'Chỉ có 2 luật. (1) Một người chết, người kia chết theo. (2) Ai yêu phải Ma Sói thì hóa Ma Sói: bỏ vai cũ, vào bầy ngay đêm đó, thắng thua theo Sói. Nếu cả hai không phải Sói thì ai giữ vai nấy, phe nấy. KHÔNG có phe Cặp Đôi riêng.',
+      speechText: 'Luật Tình Nhân chỉ có hai điều. Một, một người chết thì người kia chết theo. Hai, ai yêu phải Ma Sói thì hóa Ma Sói, vào bầy ngay đêm đó và thắng thua theo Sói. Nếu cả hai không phải Sói thì ai giữ vai nấy. Không có phe cặp đôi riêng.'
     },
     {
-      id: 'cursed_alpha',
+      id: 'become_wolf',
       icon: '🌘',
-      title: 'Bán Sói & Sói Đầu Đàn Nguyền hoạt động thế nào?',
-      answer: 'Bán Sói lúc đầu là Dân (Tiên Tri soi ra Phe Dân). Nếu đêm đó bị Sói cắn mà không có Bảo Vệ đỡ thì Bán Sói KHÔNG chết mà biến thành Ma Sói từ đêm sau (Phù Thủy cũng không thấy ai sắp chết). Tương tự khi Sói Đầu Đàn bật quyền Nguyền (1 lần cả ván), nạn nhân sống tiếp vào sáng hôm sau và gia nhập bầy Sói.',
-      speechText: 'Giải đáp luật Bán Sói và Sói Đầu Đàn Nguyền: Bán Sói ban đầu là Dân Làng, Tiên Tri soi ra phe Dân. Nếu bị Sói cắn và không có Bảo Vệ che, Bán Sói sẽ biến thành Ma Sói từ đêm sau mà không chết. Còn Sói Đầu Đàn có một lần duy nhất trong ván dùng quyền Nguyền để biến nạn nhân bị cắn thành Ma Sói mới.'
+      title: 'Có mấy cách hóa Sói? Làm sao biết mình đã hóa Sói?',
+      answer: 'Ba cách: yêu phải Sói, bị Sói Đầu Đàn nguyền, hoặc là Bán Sói bị Sói cắn. Bot sẽ mời CẢ LÀNG cùng giữ thẻ bài để kiểm tra (Đêm 1 sau khi se duyên, và mỗi sáng nếu ván có vai gây biến đổi). Ai hóa Sói thì thẻ báo rõ lý do và tên đồng bọn. Vì ai cũng phải xem nên không ai bị lộ.',
+      speechText: 'Có ba cách hóa Sói. Yêu phải Ma Sói, bị Sói Đầu Đàn nguyền, hoặc là Bán Sói bị Sói cắn. Khi có thể có người hóa Sói, Bot mời cả làng cùng giữ thẻ bài để kiểm tra. Thẻ sẽ báo rõ bạn có hóa Sói không và đồng bọn là ai. Vì ai cũng phải xem nên không ai bị lộ.'
+    },
+    {
+      id: 'night_block',
+      icon: '🛡️',
+      title: 'Đêm có người bị cắn mà sáng ra không ai chết?',
+      answer: 'Có thể do: Bảo Vệ che trúng, Phù Thủy cứu, Già Làng vỡ giáp, Bán Sói hóa Sói, Sói Đầu Đàn nguyền, hoặc Sói cắn nhầm Sát Nhân. Bot không nói lý do, đó là manh mối để cả làng suy luận.',
+      speechText: 'Đêm có người bị cắn mà sáng ra không ai chết thì có nhiều lý do. Bảo Vệ che trúng, Phù Thủy cứu, Già Làng vỡ giáp, Bán Sói hóa Sói, Sói Đầu Đàn nguyền, hoặc Sói cắn nhầm Sát Nhân. Bot sẽ không nói lý do để cả làng tự suy luận.'
     },
     {
       id: 'avenger_hunter',
       icon: '⚔️',
-      title: 'Kẻ Báo Thù khác gì với Thợ Săn?',
-      answer: 'Thợ Săn (🏹) chết vì Sói cắn, Sát Nhân hay bị treo cổ đều được nổ súng kéo theo 1 người. Còn Kẻ Báo Thù (⚔️) CHỈ kích hoạt kéo theo 1 người khi bị cả làng biểu quyết TREO CỔ ban ngày; nếu chết ban đêm thì không trả thù được.',
-      speechText: 'Phân biệt Thợ Săn và Kẻ Báo Thù: Thợ Săn khi bị Sói cắn ban đêm lẫn bị treo cổ ban ngày đều có thể bắn kéo theo một người. Còn Kẻ Báo Thù chỉ kích hoạt trả thù kéo theo một người khi bị làng bỏ phiếu treo cổ vào ban ngày; nếu chết ban đêm thì không kéo theo ai.'
+      title: 'Kẻ Báo Thù khác gì Thợ Săn?',
+      answer: 'Thợ Săn chết kiểu gì cũng được bắn 1 người. Kẻ Báo Thù CHỈ kéo theo được 1 người khi bị cả làng treo cổ.',
+      speechText: 'Thợ Săn chết kiểu gì cũng được bắn một người. Còn Kẻ Báo Thù chỉ kéo theo được một người khi bị cả làng treo cổ.'
     },
     {
       id: 'spellcaster_mute',
       icon: '🤐',
-      title: 'Bị Pháp Sư Câm khóa miệng thì có được bỏ phiếu không?',
-      answer: 'CÓ! Người bị khóa miệng chỉ bị cấm nói chuyện và ra ký hiệu ngoài đời suốt phần thảo luận ban ngày, nhưng đến giờ bỏ phiếu treo cổ trên điện thoại thì họ VẪN ĐƯỢC BỎ PHIẾU bình thường. Pháp Sư Câm không thể khóa miệng cùng 1 người 2 đêm liên tiếp.',
-      speechText: 'Giải đáp luật Pháp Sư Câm: Người bị khóa miệng tuyệt đối không được nói hay ra dấu ngoài đời suốt buổi thảo luận ban ngày, nhưng đến lúc bỏ phiếu treo cổ trên điện thoại thì vẫn được bấm chọn bỏ phiếu bình thường.'
+      title: 'Bị Pháp Sư Câm khóa miệng có được bỏ phiếu không?',
+      answer: 'CÓ. Người bị khóa miệng chỉ không được nói và ra dấu suốt ngày hôm đó, vẫn bỏ phiếu trên điện thoại như bình thường. Lỡ chết trong ngày thì hết bị khóa: được hô bắn, được nói lời trăng trối.',
+      speechText: 'Có. Người bị khóa miệng chỉ không được nói và ra dấu suốt ngày hôm đó, vẫn bỏ phiếu trên điện thoại như bình thường. Nếu chết trong ngày thì hết bị khóa miệng, được hô bắn và được nói lời trăng trối.'
+    },
+    {
+      id: 'solo_roles',
+      icon: '🎭',
+      title: 'Sát Nhân và Thằng Ngố thắng thế nào?',
+      answer: 'Mỗi người là một phe riêng. Thằng Ngố thắng ngay khi bị treo cổ. Sát Nhân thắng khi còn sống mà chỉ còn nhiều nhất 1 người khác. Còn Sát Nhân thì Dân và Sói đều chưa thắng được.',
+      speechText: 'Sát Nhân và Thằng Ngố mỗi người là một phe riêng. Thằng Ngố thắng ngay khi bị treo cổ. Sát Nhân thắng khi còn sống mà chỉ còn nhiều nhất một người khác. Khi Sát Nhân còn sống thì Dân và Sói đều chưa thắng được.'
     },
     {
       id: 'sheriff_lastwords',
       icon: '👑',
       title: 'Trưởng Làng & Lời Trăng Trối hoạt động ra sao?',
-      answer: 'Nếu bật Trưởng Làng, đầu Ngày 1 làng bầu ra 1 người giữ huy hiệu 👑: phiếu treo cổ của Trưởng Làng được tính là 1.5 phiếu (phá thế hòa) và khi chết được trao lại huy hiệu. Nếu bật Lời Trăng Trối, người mới chết có vài chục giây nói lời cuối trước khi sang pha tiếp theo.',
-      speechText: 'Giải đáp Trưởng Làng và Lời Trăng Trối: Trưởng Làng sở hữu lá phiếu nặng một phẩy năm điểm khi bỏ phiếu treo cổ và có thể truyền huy hiệu cho người khác khi bị loại. Lời Trăng Trối cho phép người vừa bị loại phát biểu ngắn trước khi làng chuyển sang đêm hoặc kết thúc ngày.'
+      answer: 'Đây là tùy chọn trong Cài đặt ván. Trưởng Làng được bầu ở Ngày 1, phiếu treo cổ tính 1,5 và khi chết được trao lại huy hiệu. Lời Trăng Trối cho người vừa chết vài chục giây nói lời cuối.',
+      speechText: 'Đây là tùy chọn trong cài đặt ván. Trưởng Làng được bầu ở ngày đầu tiên, phiếu treo cổ tính một phẩy năm và khi chết được trao lại huy hiệu. Lời trăng trối cho người vừa chết vài chục giây để nói lời cuối.'
     }
   ];
 
@@ -367,22 +400,98 @@ window.GameData = window.GameData || {};
     'villager'
   ];
 
+  // ---------- Bộ bài theo số người, viết bằng ký hiệu vai ----------
+  // Đã đo bằng scripts/ww-balance.js với nhiều kiểu người chơi: không bộ nào để một phe luôn áp đảo.
+  // Ván 5–6 người chỉ có 1 Sói nên treo trúng ngay ngày đầu là xong, đó là đặc điểm của ván nhỏ.
+  const CODE_TO_ROLE = {};
+  Object.values(WEREWOLF_ROLES).forEach((r) => {
+    CODE_TO_ROLE[r.code] = r.id;
+  });
+
+  const ROLE_SETS = {
+    auto: {
+      5: 'S TT BV 2DL',
+      6: 'S TT BV BS 2DL',
+      7: '2S TT BV PT TS DL',
+      8: '2S TT BV PT TS TY DL',
+      9: '2S TT BV PT TS TY GL DL',
+      10: 'S SD TT BV PT TS TY GL NG DL',
+      11: 'S SD TT BV PT TS TY GL SN 2DL',
+      12: 'S SD TT BV PT TS TY GL PC SN 2DL',
+      13: 'S SD BS TT BV PT TS TY GL SN 3DL',
+      14: '2S SD TT TD BV PT TS TY GL PC SN 2DL',
+      15: '2S SD TT TD BV PT TS TY GL PC SN 3DL',
+      16: '2S SD TT TD BV PT TS TY GL PC SN 4DL'
+    },
+    classic: {
+      5: 'S TT BV 2DL',
+      6: 'S TT BV BS 2DL',
+      7: '2S TT BV PT 2DL',
+      8: '2S TT BV PT TS 2DL',
+      9: '2S TT BV PT TS 3DL',
+      10: '3S TT BV PT TS GL 2DL',
+      11: '3S TT BV PT TS GL 3DL',
+      12: '3S TT BV PT TS GL 4DL',
+      13: '3S TT BV PT TS GL 5DL',
+      14: '3S TT BV PT TS GL 6DL',
+      15: '4S TT BV PT TS GL 6DL',
+      16: '4S TT BV PT TS GL 7DL'
+    },
+    love_drama: {
+      7: 'S TT BV TY BS NG DL',
+      8: '2S TT BV PT TY NG DL',
+      9: '2S TT BV PT TY KB NG DL',
+      10: 'S SD TT BV PT TS TY KB NG DL',
+      11: 'S SD TT BV PT TS TY BS KB NG DL',
+      12: 'S SD TT BV PT TS TY BS KB NG 2DL',
+      13: 'S SD TT BV PT TS TY BS KB PC NG 2DL',
+      14: '2S SD TT BV PT TS TY GL BS KB NG 2DL',
+      15: '2S SD TT BV PT TS TY GL BS KB PC NG 2DL',
+      16: '2S SD TT BV PT TS TY GL BS KB PC NG 3DL'
+    },
+    blitz: {
+      5: 'S TT KB 2DL',
+      6: 'S TT BS KB 2DL',
+      7: '2S TT PT TS KB DL',
+      8: '2S TT PT TS KB PC DL',
+      9: '2S TT PT TS KB PC 2DL',
+      10: '2S TT BV PT TS KB PC SN DL',
+      11: '2S BS TT BV PT TS KB PC SN DL',
+      12: 'S SD TT BV PT TS KB PC SN 3DL',
+      13: 'S SD BS TT BV PT TS KB PC SN 3DL',
+      14: '2S SD TT BV PT TS KB PC TD SN 3DL',
+      15: '2S SD TT BV PT TS KB PC TD SN 4DL',
+      16: '2S SD TT BV PT TS KB PC TD GL SN 4DL'
+    },
+    mind_games: {
+      8: '2S TT TD PC PT KB DL',
+      9: '2S TT TD PC PT BV KB DL',
+      10: '2S TT TD PC PT BV KB SN DL',
+      11: 'S SD TT TD PC PT BV KB SN 2DL',
+      12: 'S SD TT TD PC PT BV TS KB SN 2DL',
+      13: 'S SD TT TD PC PT BV BS KB TS GL SN DL',
+      14: 'S SD TT TD PC PT BV BS KB TS TY GL SN DL',
+      15: '2S SD TT TD PC PT BV BS KB TS TY GL SN DL',
+      16: '2S SD TT TD PC PT BV BS KB TS TY GL SN 2DL'
+    }
+  };
+
   const ROLE_PRESETS = [
     {
       id: 'classic',
       name: 'Cơ bản',
       icon: '🌙',
-      badge: 'Chuẩn mực',
+      badge: 'Dễ chơi',
       minPlayers: 5,
-      desc: 'Lối chơi kinh điển dễ làm quen, cân bằng Sói – Dân.'
+      desc: 'Chỉ có Sói và Dân, toàn vai dễ hiểu. Hợp cho người mới.'
     },
     {
       id: 'love_drama',
       name: 'Drama Tình Ái',
       icon: '💘',
-      badge: 'Cực lầy',
-      minPlayers: 5,
-      desc: 'Cặp đôi éo le, Thằng Ngố phá bĩnh, Bán Sói phản kèo và Kẻ Báo Thù.'
+      badge: 'Lật kèo',
+      minPlayers: 7,
+      desc: 'Se duyên trúng Sói là hóa Sói. Thêm Thằng Ngố và Kẻ Báo Thù phá bĩnh.'
     },
     {
       id: 'blitz',
@@ -390,229 +499,60 @@ window.GameData = window.GameData || {};
       icon: '⚡',
       badge: 'Nhanh gọn',
       minPlayers: 5,
-      desc: 'Nhịp độ cực gắt, ít Dân thường, nhiều kỹ năng hạ gục và khóa miệng.'
+      desc: 'Nhiều vai chết kéo theo người khác: Thợ Săn, Kẻ Báo Thù, Sát Nhân.'
     },
     {
       id: 'mind_games',
-      name: 'Hack não nhiều phe',
+      name: 'Hack não',
       icon: '🧠',
       badge: 'Cao thủ',
-      minPlayers: 6,
-      desc: 'Đủ 4 vai mới v4.0 + Phe Thứ 3 (Sát Nhân, Thằng Ngố, Cặp Đôi) đấu trí căng não.'
+      minPlayers: 8,
+      desc: 'Nhiều vai điều tra: Tiên Tri, Thám Tử, Pháp Sư Câm. Có thêm Sát Nhân.'
     }
   ];
 
-  function getRecommendedWerewolfRoles(count) {
-    const n = Math.max(5, Math.floor(Number(count) || 5));
-    const base = {
-      werewolf: 1,
-      alpha_wolf: 0,
-      seer: 1,
-      guard: 1,
-      witch: 0,
-      hunter: 0,
-      cupid: 0,
-      elder: 0,
-      spellcaster: 0,
-      detective: 0,
-      cursed_villager: 0,
-      avenger: 0,
-      jester: 0,
-      serial_killer: 0,
-      villager: 2
-    };
-
-    let counts = { ...base };
-    if (n === 5) {
-      counts.villager = 2;
-    } else if (n === 6) {
-      counts.witch = 1;
-      counts.jester = 1;
-      counts.villager = 1;
-    } else if (n === 7) {
-      counts.werewolf = 2;
-      counts.witch = 1;
-      counts.jester = 1;
-      counts.villager = 1;
-    } else if (n === 8) {
-      counts.werewolf = 2;
-      counts.witch = 1;
-      counts.hunter = 1;
-      counts.cupid = 1;
-      counts.jester = 1;
-      counts.villager = 0;
-    } else if (n === 9) {
-      counts.werewolf = 1;
-      counts.alpha_wolf = 1;
-      counts.witch = 1;
-      counts.hunter = 1;
-      counts.cupid = 1;
-      counts.jester = 1;
-      counts.elder = 1;
-      counts.villager = 0;
-    } else if (n === 10) {
-      counts.werewolf = 1;
-      counts.alpha_wolf = 1;
-      counts.witch = 1;
-      counts.hunter = 1;
-      counts.cupid = 1;
-      counts.elder = 1;
-      counts.jester = 1;
-      counts.serial_killer = 1;
-      counts.villager = 0;
-    } else if (n === 11) {
-      counts.werewolf = 2;
-      counts.alpha_wolf = 1;
-      counts.witch = 1;
-      counts.hunter = 1;
-      counts.cupid = 1;
-      counts.elder = 1;
-      counts.jester = 1;
-      counts.serial_killer = 1;
-      counts.villager = 0;
-    } else {
-      const wolves = n >= 13 ? 3 : 2;
-      counts.werewolf = wolves;
-      counts.alpha_wolf = 1;
-      counts.seer = 1;
-      counts.guard = 1;
-      counts.witch = 1;
-      counts.hunter = 1;
-      counts.cupid = 1;
-      counts.elder = 1;
-      counts.jester = 1;
-      counts.serial_killer = 1;
-      const assigned = Object.keys(counts).reduce((acc, k) => k === 'villager' ? acc : acc + counts[k], 0);
-      counts.villager = Math.max(0, n - assigned);
-    }
-
-    return finalizeRoleCounts(counts, n);
+  function emptyRoleCounts() {
+    const out = {};
+    ROLE_ORDER.forEach((id) => {
+      out[id] = 0;
+    });
+    return out;
   }
 
-  function finalizeRoleCounts(rawCounts, n) {
-    const totalPlayers = Math.max(5, Math.floor(Number(n) || 5));
-    const result = {};
+  // 'S TT BV 2DL' → { werewolf: 1, seer: 1, guard: 1, villager: 2, ... }
+  function parseRoleSet(text) {
+    const out = emptyRoleCounts();
+    String(text || '')
+      .trim()
+      .split(/\s+/)
+      .forEach((token) => {
+        const m = token.match(/^(\d*)([A-Z]+)$/);
+        if (m && CODE_TO_ROLE[m[2]]) out[CODE_TO_ROLE[m[2]]] += Number(m[1] || 1);
+      });
+    return out;
+  }
 
-    ROLE_ORDER.forEach((roleId) => {
-      const val = rawCounts[roleId];
-      result[roleId] = (typeof val === 'number' && !isNaN(val) && val >= 0) ? Math.floor(val) : 0;
-    });
+  function rolesFromSet(setId, count) {
+    const n = Math.max(5, Math.floor(Number(count) || 5));
+    const table = ROLE_SETS[setId] || ROLE_SETS.auto;
+    if (table[n]) return parseRoleSet(table[n]);
+    const biggest = Math.max(...Object.keys(table).map(Number));
+    if (n < biggest) return parseRoleSet(ROLE_SETS.auto[n]); // đông tối thiểu của bộ này chưa đủ
+    // Đông hơn bảng: cứ thêm 4 người thì thêm 1 Sói, còn lại là Dân Làng
+    const base = parseRoleSet(table[biggest]);
+    const extra = n - biggest;
+    const extraWolves = Math.floor(extra / 4);
+    base.werewolf += extraWolves;
+    base.villager += extra - extraWolves;
+    return base;
+  }
 
-    if ((result.werewolf + result.alpha_wolf) <= 0) {
-      result.werewolf = 1;
-    }
-
-    let currentSum = ROLE_ORDER.reduce((sum, r) => sum + result[r], 0);
-
-    if (currentSum > totalPlayers) {
-      const reductionOrder = ['villager', 'jester', 'serial_killer', 'cursed_villager', 'avenger', 'spellcaster', 'detective', 'cupid', 'elder', 'hunter', 'witch', 'guard', 'seer', 'alpha_wolf'];
-      let diff = currentSum - totalPlayers;
-      for (const roleId of reductionOrder) {
-        if (diff <= 0) break;
-        if (roleId === 'alpha_wolf' && result.werewolf === 0) continue;
-        const available = roleId === 'werewolf' ? Math.max(0, result.werewolf - (result.alpha_wolf === 0 ? 1 : 0)) : result[roleId];
-        const canReduce = Math.min(available, diff);
-        if (canReduce > 0) {
-          result[roleId] -= canReduce;
-          diff -= canReduce;
-        }
-      }
-      if (diff > 0) {
-        result.villager = Math.max(0, result.villager - diff);
-        currentSum = ROLE_ORDER.reduce((sum, r) => sum + result[r], 0);
-        if (currentSum > totalPlayers) {
-          result.werewolf = Math.max(1, result.werewolf - (currentSum - totalPlayers));
-        }
-      }
-    } else if (currentSum < totalPlayers) {
-      result.villager += (totalPlayers - currentSum);
-    }
-
-    return result;
+  function getRecommendedWerewolfRoles(count) {
+    return rolesFromSet('auto', count);
   }
 
   function getPresetWerewolfRoles(presetId, count) {
-    const n = Math.max(5, Math.floor(Number(count) || 5));
-    const pid = ROLE_PRESETS.some(p => p.id === presetId) ? presetId : 'classic';
-    let raw = {};
-
-    if (pid === 'classic') {
-      raw = {
-        werewolf: n >= 8 ? 2 : 1,
-        alpha_wolf: 0,
-        seer: 1,
-        guard: 1,
-        witch: n >= 6 ? 1 : 0,
-        hunter: n >= 8 ? 1 : 0,
-        cupid: 0,
-        elder: n >= 10 ? 1 : 0,
-        spellcaster: 0,
-        detective: 0,
-        cursed_villager: 0,
-        avenger: 0,
-        jester: 0,
-        serial_killer: 0,
-        villager: 0
-      };
-    } else if (pid === 'love_drama') {
-      raw = {
-        werewolf: n >= 7 ? 2 : 1,
-        alpha_wolf: n >= 9 ? 1 : 0,
-        seer: 1,
-        guard: n >= 6 ? 1 : 0,
-        witch: n >= 10 ? 1 : 0,
-        hunter: 0,
-        cupid: 1,
-        elder: 0,
-        spellcaster: n >= 11 ? 1 : 0,
-        detective: 0,
-        cursed_villager: n >= 7 ? 1 : 0,
-        avenger: n >= 8 ? 1 : 0,
-        jester: n >= 6 ? 1 : 0,
-        serial_killer: 0,
-        villager: 0
-      };
-    } else if (pid === 'blitz') {
-      raw = {
-        werewolf: n >= 8 ? 2 : 1,
-        alpha_wolf: n >= 8 ? 1 : 0,
-        seer: 1,
-        guard: n >= 11 ? 1 : 0,
-        witch: n >= 7 ? 1 : 0,
-        hunter: 1,
-        cupid: 0,
-        elder: 0,
-        spellcaster: n >= 6 ? 1 : 0,
-        detective: n >= 10 ? 1 : 0,
-        cursed_villager: 0,
-        avenger: n >= 8 ? 1 : 0,
-        jester: 0,
-        serial_killer: n >= 9 ? 1 : 0,
-        villager: 0
-      };
-    } else if (pid === 'mind_games') {
-      raw = {
-        werewolf: n >= 9 ? 2 : 1,
-        alpha_wolf: n >= 7 ? 1 : 0,
-        seer: n >= 11 ? 1 : 0,
-        guard: n >= 12 ? 1 : 0,
-        witch: n >= 10 ? 1 : 0,
-        hunter: 0,
-        cupid: n >= 9 ? 1 : 0,
-        elder: n >= 13 ? 1 : 0,
-        spellcaster: n >= 6 ? 1 : 0,
-        detective: 1,
-        cursed_villager: n >= 7 ? 1 : 0,
-        avenger: n >= 8 ? 1 : 0,
-        jester: n >= 6 ? 1 : 0,
-        serial_killer: n >= 8 ? 1 : 0,
-        villager: 0
-      };
-    } else {
-      return getRecommendedWerewolfRoles(n);
-    }
-
-    return finalizeRoleCounts(raw, n);
+    return rolesFromSet(ROLE_PRESETS.some((p) => p.id === presetId) ? presetId : 'classic', count);
   }
 
   // Gắn trực tiếp vào GameData
@@ -625,6 +565,8 @@ window.GameData = window.GameData || {};
     ROLE_ORDER,
     CLASSIC_ROLE_ORDER,
     ROLE_PRESETS,
+    ROLE_SETS,
+    parseRoleSet,
     getRecommendedWerewolfRoles,
     getPresetWerewolfRoles
   });

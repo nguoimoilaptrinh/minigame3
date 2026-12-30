@@ -901,6 +901,10 @@ input[type="range"] {
   border-radius: 50%;
   background: currentColor;
   box-shadow: 0 0 8px currentColor;
+}
+
+/* Chỉ nhấp nháy lúc mất kết nối, lúc bình thường thì đứng yên */
+.net-badge.offline::before {
   animation: dotPulse 2s ease-out infinite;
 }
 

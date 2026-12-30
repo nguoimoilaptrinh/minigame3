@@ -1,4 +1,4 @@
-// js/ww-host-ui.js — Giao diện Quản Trò (Laptop Host UI) Ma Sói v4.0
+// js/ww-host-ui.js — Giao diện Quản Trò (Laptop) Ma Sói v5.4
 (typeof window !== 'undefined' ? window : globalThis).WWHostUI = (() => {
   'use strict';
 
@@ -22,31 +22,10 @@
     'villager'
   ];
 
-  const NEW_V4_ROLES = new Set(['spellcaster', 'detective', 'cursed_villager', 'avenger']);
-
-  const FALLBACK_PRESETS = [
-    { id: 'classic', name: 'Cơ bản', icon: '🌙', badge: 'Chuẩn mực', minPlayers: 5, desc: 'Lối chơi kinh điển dễ làm quen.' },
-    { id: 'love_drama', name: 'Drama Tình Ái', icon: '💘', badge: 'Cực lầy', minPlayers: 5, desc: 'Cặp đôi éo le, Thằng Ngố và Bán Sói.' },
-    { id: 'blitz', name: 'Tốc chiến', icon: '⚡', badge: 'Nhanh gọn', minPlayers: 5, desc: 'Nhịp độ gắt, nhiều kỹ năng hạ gục.' },
-    { id: 'mind_games', name: 'Hack não nhiều phe', icon: '🧠', badge: 'Cao thủ', minPlayers: 6, desc: 'Đủ 4 vai mới v4.0 + Phe Thứ 3.' }
-  ];
-
-  const FALLBACK_NIGHT_STEP_META = {
-    cupid: { key: 'cupid', name: 'Thần Tình Yêu', icon: '💘', label: '💘 Thần Tình Yêu ghép đôi 2 người (Đêm 1)' },
-    guard: { key: 'guard', name: 'Bảo Vệ', icon: '🛡️', label: '🛡️ Bảo Vệ thức dậy bảo vệ 1 người' },
-    werewolf: { key: 'werewolf', name: 'Ma Sói', icon: '🐺', label: '🐺 Ma Sói thức dậy chọn con mồi' },
-    alpha_wolf: { key: 'alpha_wolf', name: 'Sói Đầu Đàn', icon: '🩸', label: '🩸 Sói Đầu Đàn quyết định Nguyền hóa nạn nhân' },
-    seer: { key: 'seer', name: 'Tiên Tri', icon: '🔮', label: '🔮 Tiên Tri thức dậy soi thân phận' },
-    detective: { key: 'detective', name: 'Thám Tử', icon: '🕵️‍♂️', label: '🕵️‍♂️ Thám Tử thức dậy đối chiếu 2 người chơi' },
-    witch: { key: 'witch', name: 'Phù Thủy', icon: '🧪', label: '🧪 Phù Thủy thức dậy dùng bình thuốc' },
-    spellcaster: { key: 'spellcaster', name: 'Pháp Sư Câm', icon: '🤐', label: '🤐 Pháp Sư Câm chọn 1 người khóa miệng ngày mai' },
-    serial_killer: { key: 'serial_killer', name: 'Sát Nhân Độc Hành', icon: '🗡️', label: '🗡️ Sát Nhân thức dậy chọn mục tiêu ám sát' }
-  };
-
   const STORY_THEME_OPTIONS = [
-    { value: 'classic', label: '📜 Cổ điển v3.3' },
+    { value: 'classic', label: '📜 Cổ điển' },
     { value: 'foggy_village', label: '🌫️ Làng Sương Mù' },
-    { value: 'drinking_banter', label: '🍻 Bàn Nhậu Gà Trống' },
+    { value: 'drinking_banter', label: '🍻 Bàn Nhậu Cà Khịa' },
     { value: 'mansion_mystery', label: '🕯️ Dinh Thự Bí Ẩn' }
   ];
 
@@ -58,6 +37,7 @@
 
   let hostTickTimer = null;
   let lastHostSceneKey = '';
+  let lastDaySceneKey = '';
   let activePresetId = null;
   let activeHostGuideMode = 'role';
   let selectedGuideRoleId = 'werewolf';
@@ -289,6 +269,65 @@
     if (stagePanel) {
       const overBox = elById('ww-host-gameover-box');
 
+      // Bảng "cả làng xem thẻ bài": ai xem rồi, ai chưa
+      if (!elById('ww-host-cardcheck-box')) {
+        const box = document.createElement('div');
+        box.id = 'ww-host-cardcheck-box';
+        box.className = 'cardcheck-host-box';
+        box.hidden = true;
+        const title = document.createElement('h2');
+        title.id = 'ww-host-cardcheck-title';
+        const progress = document.createElement('p');
+        progress.id = 'ww-host-cardcheck-progress';
+        progress.className = 'cardcheck-progress';
+        const waiting = document.createElement('p');
+        waiting.id = 'ww-host-cardcheck-waiting';
+        waiting.className = 'result-banner';
+        const goBtn = document.createElement('button');
+        goBtn.type = 'button';
+        goBtn.id = 'ww-host-skip-cardcheck';
+        goBtn.className = 'btn btn-secondary btn-block';
+        goBtn.textContent = '⏭️ Đi tiếp luôn, không chờ nữa';
+        goBtn.onclick = async () => {
+          const st = getState();
+          const check = st && st.cardCheck;
+          if (!check) return;
+          const waiting = ctx().cardWaitingPlayers?.() || [];
+          if (check.kind !== 'dawn' && waiting.length) {
+            const ok = await askConfirm(
+              'Còn người chưa xem xong',
+              `${waiting.map((p) => p.name).join(', ')} chưa xem xong thẻ bài. Vẫn cho cả làng nhắm mắt?`
+            );
+            if (!ok || getState()?.cardCheck?.id !== check.id) return;
+          }
+          E()?.skipCardCheck?.();
+        };
+        box.append(title, progress, waiting, goBtn);
+        if (overBox && overBox.parentNode === stagePanel) stagePanel.insertBefore(box, overBox);
+        else stagePanel.appendChild(box);
+      }
+
+      // Hết ngày: Quản Trò bấm thì đêm mới xuống
+      if (!elById('ww-host-night-gate')) {
+        const box = document.createElement('div');
+        box.id = 'ww-host-night-gate';
+        box.className = 'cardcheck-host-box';
+        box.hidden = true;
+        const note = document.createElement('p');
+        note.className = 'panel-desc';
+        note.textContent = 'Cả bàn cứ thong thả. Khi mọi người đã về chỗ thì bấm nút này.';
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.id = 'ww-host-start-night';
+        btn.className = 'btn btn-primary btn-lg btn-block';
+        btn.onclick = () => {
+          E()?.startNight?.();
+        };
+        box.append(note, btn);
+        if (overBox && overBox.parentNode === stagePanel) stagePanel.insertBefore(box, overBox);
+        else stagePanel.appendChild(box);
+      }
+
       if (!elById('ww-host-sheriff-box')) {
         const sheriffBox = document.createElement('div');
         sheriffBox.id = 'ww-host-sheriff-box';
@@ -450,6 +489,8 @@
     if (startBtn) {
       startBtn.onclick = () => {
         E()?.startNewGame?.();
+        // Nút Bắt đầu nằm cuối trang: kéo lên đầu để cả bàn thấy lời Bot
+        _win.scrollTo?.({ top: 0, behavior: 'instant' });
       };
     }
 
@@ -476,24 +517,19 @@
         if (!st || st.phase !== 'DAY') return;
         const tally = getTally();
         if (!tally.leaderId) return;
-        if (tally.isTie || tally.leaderId === '__skip__') {
-          const ok = await askConfirm(
-            'Hòa phiếu / Bỏ phiếu trắng?',
-            'Kết quả hiện tại không có người bị treo cổ. Chuyển sang Đêm tiếp theo?'
-          );
-          if (ok) E()?.skipLynchToNight?.();
-          return;
-        }
-        const leader = findPlayer(st, tally.leaderId);
-        if (!leader) return;
+        const leader = tally.isTie || tally.leaderId === '__skip__' ? null : findPlayer(st, tally.leaderId);
+        const willRevote = tally.isTie && st.settings?.tieRule === 'revote' && !st.revoteUsed;
         const ok = await askConfirm(
-          'Chốt treo cổ theo phiếu bầu?',
-          `Treo cổ ${leader.name} (${formatVoteCount(tally.topVotes)} phiếu)?`
+          leader ? 'Chốt treo cổ theo phiếu bầu?' : willRevote ? 'Đang hòa phiếu' : 'Không treo cổ ai?',
+          leader
+            ? `Treo cổ ${leader.name} (${formatVoteCount(tally.topVotes)} phiếu)?`
+            : willRevote
+            ? 'Cho cả làng bỏ phiếu lại giữa những người đang hòa?'
+            : 'Theo phiếu hiện tại thì hôm nay không ai bị treo cổ. Chuyển sang đêm?'
         );
-        if (ok) {
-          const e = E();
-          if (e && typeof e.lynchPlayer === 'function') e.lynchPlayer(leader.id);
-          else e?.finalizeVoteNow?.();
+        if (ok && E()?.finalizeVoteNow?.(tally) === 'changed') {
+          _win.AppUI?.showToast?.('Vừa có người đổi phiếu. Xem lại kết quả rồi chốt nhé.');
+          finalizeBtn.onclick();
         }
       };
     }
@@ -502,8 +538,8 @@
     if (noLynchBtn) {
       noLynchBtn.onclick = async () => {
         const ok = await askConfirm(
-          'Xác nhận hòa phiếu?',
-          'Không treo cổ ai hôm nay và chuyển sang đêm tiếp theo?'
+          'Không treo cổ ai?',
+          'Hôm nay không ai bị treo cổ và chuyển sang đêm tiếp theo?'
         );
         if (ok) E()?.skipLynchToNight?.();
       };
@@ -588,6 +624,12 @@
     const key = `${state.phase}:${state.nightNumber}`;
     if (key === lastHostSceneKey) return;
     lastHostSceneKey = key;
+    // Ban ngày bị ngắt quãng bởi xem thẻ, Thợ Săn, bầu Trưởng Làng: chỉ chiếu cảnh "Trời sáng" một lần
+    if (state.phase === 'DAY') {
+      const dayKey = `${state.gameNo || 0}:${state.nightNumber}`;
+      if (dayKey === lastDaySceneKey) return;
+      lastDaySceneKey = dayKey;
+    }
 
     const audio = Audio();
     const fx = SceneFX();
@@ -620,14 +662,14 @@
         icon: '☀️',
         kicker: `BÌNH MINH NGÀY ${state.nightNumber}`,
         title: 'TRỜI SÁNG',
-        sub: state.lastDawnSummary || 'Cả làng mở mắt và bắt đầu tranh luận.',
+        sub: 'Cả làng mở mắt và lắng nghe Bot Quản Trò.',
         duration: 2400
       });
     } else if (state.phase === 'HUNTER_REVENGE') {
       audio?.stopNightAmbience?.();
       fx?.flash?.('rgba(244, 63, 94, 0.3)');
       fx?.shake?.();
-    } else if (state.phase === 'SHERIFF_ELECTION' || state.phase === 'SHERIFF_TRANSFER' || state.phase === 'LAST_WORDS') {
+    } else if (state.phase === 'CARD_CHECK' || state.phase === 'SHERIFF_ELECTION' || state.phase === 'SHERIFF_TRANSFER' || state.phase === 'LAST_WORDS') {
       audio?.stopNightAmbience?.();
     } else if (state.phase === 'GAME_OVER') {
       audio?.stopNightAmbience?.();
@@ -724,7 +766,7 @@
     const modeBtn = document.createElement('button');
     modeBtn.type = 'button';
     modeBtn.className = `btn btn-sm ${activeHostGuideMode === 'faq' ? 'btn-secondary' : 'btn-ghost'}`;
-    modeBtn.textContent = activeHostGuideMode === 'faq' ? '📜 Xem vai đang chọn' : '❓ Luật Cặp Đôi & Hay gặp';
+    modeBtn.textContent = activeHostGuideMode === 'faq' ? '📜 Xem vai đang chọn' : '❓ Tình Nhân & câu hay gặp';
     modeBtn.onclick = () => {
       activeHostGuideMode = activeHostGuideMode === 'faq' ? 'role' : 'faq';
       renderHostRoleGuideBox(configEl);
@@ -784,7 +826,7 @@
     updateHostGuideSpeakButtons(activeHostSpeechKey);
   }
 
-  function renderPresetBar(configEl) {
+  function renderPresetBar(configEl, playerCount) {
     const bar = ensurePresetBar(configEl);
     if (!bar) return;
 
@@ -797,10 +839,10 @@
     const head = document.createElement('div');
     head.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:0.5rem;flex-wrap:wrap;';
     const title = document.createElement('strong');
-    title.textContent = '⚡ Bộ cài đặt nhanh (Presets)';
+    title.textContent = '⚡ Chọn nhanh bộ vai';
     title.style.fontSize = '0.88rem';
     const sub = document.createElement('small');
-    sub.textContent = '1 chạm áp dụng đội hình theo số người';
+    sub.textContent = 'Đã cân bằng sẵn theo số người trong phòng';
     sub.style.opacity = '0.72';
     head.append(title, sub);
 
@@ -814,6 +856,9 @@
       const isActive = activePresetId === preset.id;
       btn.className = `btn btn-sm ${isActive ? 'btn-primary' : 'btn-secondary'}`;
       btn.title = preset.desc || preset.name;
+      const minPlayers = Number(preset.minPlayers) || 5;
+      const tooFew = (Number(playerCount) || 0) < minPlayers;
+      btn.disabled = tooFew;
       btn.style.cssText =
         'display:flex;flex-direction:column;align-items:flex-start;gap:0.15rem;padding:0.48rem 0.65rem;text-align:left;height:auto;';
 
@@ -822,7 +867,7 @@
       const nameSpan = document.createElement('span');
       nameSpan.textContent = `${preset.icon || '🎲'} ${preset.name}`;
       const badgeSpan = document.createElement('span');
-      badgeSpan.textContent = preset.badge || '';
+      badgeSpan.textContent = tooFew ? `từ ${minPlayers} người` : preset.badge || '';
       badgeSpan.style.cssText = 'font-size:0.68rem;opacity:0.85;padding:0.05rem 0.35rem;border-radius:999px;background:rgba(255,255,255,0.12);';
       topLine.append(nameSpan, badgeSpan);
 
@@ -911,6 +956,7 @@
       voteTimeLimit: 0,
       tieRule: 'revote',
       autoVoteLock: true,
+      revealOnDeath: false,
       nightPace: 'normal',
       sheriffEnabled: false,
       lastWordsEnabled: false,
@@ -938,12 +984,12 @@
     const rows = [
       {
         title: '⏰ Giới hạn thời gian bỏ phiếu ban ngày',
-        hint: 'Hết giờ, Bot tự chốt theo phiếu hiện có (ai chưa vote coi như bỏ qua). Mặc định: không giới hạn.',
+        hint: 'Hết giờ, Bot tự chốt theo phiếu hiện có (ai chưa bỏ phiếu coi như phiếu trắng). Mặc định: không giới hạn.',
         options: voteOptions.map((v) => ({ label: voteLabel(v), on: cur.voteTimeLimit === v, key: 'voteTimeLimit', val: v }))
       },
       {
         title: '🤝 Khi hòa phiếu',
-        hint: 'Mặc định: bỏ phiếu lại một lần, hòa nữa thì không ai bị treo cổ.',
+        hint: 'Mặc định: bỏ phiếu lại một lần giữa những người đang hòa, hòa nữa thì không ai bị treo cổ.',
         options: [
           { label: 'Bỏ phiếu lại 1 lần', on: cur.tieRule === 'revote', key: 'tieRule', val: 'revote' },
           { label: 'Không ai bị treo cổ', on: cur.tieRule === 'none', key: 'tieRule', val: 'none' }
@@ -951,9 +997,9 @@
       },
       {
         title: '⚖️ Chốt phiếu',
-        hint: 'Mặc định: khi mọi người đã vote, Bot đếm ngược 8 giây rồi tự chốt.',
+        hint: 'Mặc định: khi mọi người đã bỏ phiếu, Bot đếm ngược 8 giây rồi tự chốt.',
         options: [
-          { label: 'Tự chốt khi vote xong', on: cur.autoVoteLock, key: 'autoVoteLock', val: true },
+          { label: 'Tự chốt khi bỏ phiếu xong', on: cur.autoVoteLock, key: 'autoVoteLock', val: true },
           { label: 'Quản Trò tự bấm chốt', on: !cur.autoVoteLock, key: 'autoVoteLock', val: false }
         ]
       },
@@ -994,11 +1040,20 @@
       box.appendChild(wrap);
     });
 
-    // v4.0 Expansion settings (all default OFF / classic v3.3)
+    box.appendChild(
+      createCheckboxSettingRow({
+        id: 'ww-set-reveal',
+        label: '🃏 Lật vai khi chết',
+        hint: 'Bật: ai chết thì cả làng thấy vai của người đó. Tắt (mặc định): giữ bí mật tới cuối ván, khó đoán hơn.',
+        checked: cur.revealOnDeath,
+        onChange: (checked) => updateSetting('revealOnDeath', checked)
+      })
+    );
+
     box.appendChild(
       createCheckboxSettingRow({
         id: 'ww-set-sheriff',
-        label: '👑 Bầu Trưởng Làng (phiếu bầu trọng số 1.5x)',
+        label: '👑 Bầu Trưởng Làng (1,5 phiếu)',
         hint: 'Đầu Ngày 1 cả làng bầu 1 Trưởng Làng nắm 1,5 phiếu. Nếu Trưởng Làng chết có thể trao lại huy hiệu.',
         checked: cur.sheriffEnabled,
         onChange: (checked) => updateSetting('sheriffEnabled', checked)
@@ -1031,8 +1086,8 @@
     box.appendChild(
       createSelectSettingRow({
         id: 'ww-set-story-theme',
-        label: '📖 Chủ đề lời dẫn (Story Theme)',
-        hint: 'Chọn phong cách kể chuyện cho Bot Quản Trò.',
+        label: '📖 Chủ đề lời dẫn',
+        hint: 'Đổi chữ hiện trên màn hình. Giọng thu sẵn vẫn đọc câu cổ điển.',
         value: cur.storyTheme || 'classic',
         options: STORY_THEME_OPTIONS,
         disabled: false,
@@ -1131,7 +1186,7 @@
     const rolesCfg = state.rolesConfig || {};
 
     if (configEl) {
-      renderPresetBar(configEl);
+      renderPresetBar(configEl, count);
       configEl.innerHTML = '';
 
       const gd = GD();
@@ -1174,11 +1229,7 @@
         icon.setAttribute('aria-hidden', 'true');
 
         const txt = document.createElement('div');
-        const isNew = Boolean(role.isNewV4 || NEW_V4_ROLES.has(roleId));
-        const newBadge = isNew
-          ? ' <span class="badge-new" style="display:inline-block;margin-left:0.25rem;padding:0.06rem 0.38rem;font-size:0.65rem;font-weight:800;border-radius:999px;background:rgba(34,211,238,0.18);color:#67e8f9;border:1px solid rgba(34,211,238,0.36);vertical-align:middle;">Mới</span>'
-          : '';
-        txt.innerHTML = `<strong>${escapeHtml(role.name)}${newBadge}</strong><small>${escapeHtml(role.teamName)}</small>`;
+        txt.innerHTML = `<strong>${escapeHtml(role.name)}</strong><small>${escapeHtml(role.teamName)}</small>`;
         info.append(icon, txt);
 
         const controls = document.createElement('div');
@@ -1235,23 +1286,20 @@
     renderHostSettings(state);
 
     const totalNote = elById('ww-host-role-total');
-    const wolves = (Number(rolesCfg.werewolf) || 0) + (Number(rolesCfg.alpha_wolf) || 0);
-    const villagersSide = totalRoles - wolves;
-    const canStart =
-      count >= 5 && readyCount === count && totalRoles === count && wolves >= 1 && villagersSide > wolves;
+    const R = _win.WWRules;
+    const problem = R ? R.validateSetup(rolesCfg, count) : '';
+    const caution = R && !problem ? R.setupWarning(rolesCfg) : '';
+    const canStart = !problem && readyCount === count;
 
     if (totalNote) {
-      if (count < 5) {
-        totalNote.textContent = `Tổng vai trò: ${totalRoles} (Cần tối thiểu 5 người chơi)`;
-      } else if (totalRoles !== count) {
-        totalNote.textContent = `⚠️ Tổng vai trò (${totalRoles}) chưa khớp số người chơi (${count})!`;
-      } else if (wolves < 1 || villagersSide <= wolves) {
-        totalNote.textContent = `⚠️ Cần ít nhất 1 Ma Sói và phe Dân nhiều hơn Ma Sói!`;
+      if (problem) {
+        totalNote.textContent = `⚠️ ${problem}`;
       } else if (readyCount < count) {
-        totalNote.textContent = `✅ Đã khớp ${totalRoles} vai trò — Đang chờ ${count - readyCount} người ấn Sẵn sàng.`;
+        totalNote.textContent = `✅ Đủ ${totalRoles} vai. Đang chờ ${count - readyCount} người ấn Sẵn sàng.`;
       } else {
-        totalNote.textContent = `🎉 Đủ ${count} người sẵn sàng — Có thể bắt đầu ngay!`;
+        totalNote.textContent = `🎉 Đủ ${count} người sẵn sàng, bắt đầu được rồi!`;
       }
+      if (caution) totalNote.textContent += ` ⚠️ ${caution}`;
     }
 
     const startBtn = elById('ww-host-start-btn');
@@ -1282,7 +1330,7 @@
       const t = findPlayer(state, lock.targetId);
       return `⏳ Chốt treo cổ ${t ? t.name : ''} sau ${left} giây…${pauseTag}`;
     }
-    return `⏳ Không ai bị treo cổ — sang đêm sau ${left} giây…${pauseTag}`;
+    return `⏳ Không ai bị treo cổ — chốt sau ${left} giây…${pauseTag}`;
   }
 
   function hostDeadlineText(state) {
@@ -1489,6 +1537,43 @@
     }
   }
 
+  function renderCardCheckBox(state) {
+    const kind = state.cardCheck ? state.cardCheck.kind : '';
+    const titleEl = elById('ww-host-cardcheck-title');
+    if (titleEl) {
+      titleEl.textContent =
+        kind === 'role'
+          ? '🃏 Mọi người xem vai trò của mình'
+          : kind === 'lovers'
+          ? '💘 Cả làng mở mắt xem thẻ bài'
+          : '👁️ Cả làng kiểm tra thân phận';
+    }
+    const c = ctx();
+    const waiting = typeof c.cardWaitingPlayers === 'function' ? c.cardWaitingPlayers() : [];
+    const total = (state.players || []).filter((p) => p.alive && !p.isDemo).length;
+    const progressEl = elById('ww-host-cardcheck-progress');
+    if (progressEl) progressEl.textContent = `${total - waiting.length}/${total} đã xem xong`;
+    const waitingEl = elById('ww-host-cardcheck-waiting');
+    if (waitingEl) {
+      waitingEl.textContent = waiting.length
+        ? `Đang chờ: ${waiting.map((p) => p.name).join(', ')}`
+        : 'Mọi người đã xem xong!';
+    }
+    const goBtn = elById('ww-host-skip-cardcheck');
+    if (goBtn) {
+      goBtn.textContent =
+        kind === 'role'
+          ? '🌙 Bắt đầu Đêm 1'
+          : kind === 'lovers'
+          ? '🌙 Cho cả làng nhắm mắt lại'
+          : '⏭️ Đi tiếp luôn, không chờ nữa';
+      const primary = kind !== 'dawn' && !waiting.length;
+      goBtn.classList.toggle('btn-primary', primary);
+      goBtn.classList.toggle('btn-secondary', !primary);
+      goBtn.disabled = Boolean(state.isPaused);
+    }
+  }
+
   function renderLastWordsBox(state) {
     const victimsEl = elById('ww-host-lastwords-victims');
     if (victimsEl) {
@@ -1511,7 +1596,7 @@
       const empty = document.createElement('li');
       empty.className = 'vote-tally-item';
       empty.dataset.empty = '1';
-      empty.textContent = 'Chưa có ai bấm Vote trên điện thoại (có thể bấm Vote trực tiếp hoặc vote miệng ở ngoài).';
+      empty.textContent = 'Chưa có ai bỏ phiếu trên điện thoại.';
       tallyEl.appendChild(empty);
       return;
     }
@@ -1653,12 +1738,16 @@
     ensureIngameDynamicUI();
     const c = ctx();
     const players = Array.isArray(state.players) ? state.players : [];
-    const aliveCount = players.filter((p) => p.alive).length;
+    // Người vừa chết mà Bot chưa đọc tên thì vẫn tính là còn sống trên màn hình
+    const hiddenDead = new Set(state.unrevealed || []);
+    const aliveCount = players.filter((p) => p.alive || hiddenDead.has(p.id)).length;
+    const voteOpen = state.phase === 'DAY' && Boolean(state.flow && state.flow.key === 'day');
     const isPaused = Boolean(state.isPaused);
     const canPause = state.phase !== 'LOBBY' && state.phase !== 'GAME_OVER';
 
     const phaseMap = {
       ROLE_REVEAL: 'CHIA VAI TRÒ',
+      CARD_CHECK: 'XEM THẺ BÀI',
       NIGHT: `ĐÊM ${state.nightNumber}`,
       HUNTER_REVENGE: state.pendingRevengeRole === 'avenger' ? 'KẺ BÁO THÙ RA TAY' : 'THỢ SĂN RA TAY',
       SHERIFF_ELECTION: 'BẦU TRƯỞNG LÀNG',
@@ -1711,7 +1800,25 @@
     const sheriffBox = elById('ww-host-sheriff-box');
     const lastWordsBox = elById('ww-host-lastwords-box');
 
-    if (nightBox) nightBox.hidden = !(state.phase === 'NIGHT' || state.phase === 'ROLE_REVEAL');
+    const cardBox = elById('ww-host-cardcheck-box');
+    const checkingCards = Boolean(state.cardCheck);
+    if (cardBox) cardBox.hidden = !checkingCards;
+    if (checkingCards) renderCardCheckBox(state);
+    const nightGate = elById('ww-host-night-gate');
+    if (nightGate) {
+      nightGate.hidden = !(state.phase === 'DAY' && state.flow && state.flow.key === 'to_night');
+      const nightBtn = elById('ww-host-start-night');
+      if (nightBtn) {
+        nightBtn.textContent = `🌙 Bắt đầu Đêm ${(state.nightNumber || 0) + 1}`;
+        nightBtn.disabled = isPaused;
+      }
+    }
+    if (nightBox) nightBox.hidden = state.phase !== 'NIGHT' || checkingCards;
+    // Chưa mở bỏ phiếu thì ẩn bảng phiếu, chỉ để lại lời báo
+    ['.live-vote-box', '.execution-box'].forEach((sel) => {
+      const node = dayBox ? qs(sel, dayBox) : null;
+      if (node) node.hidden = !voteOpen;
+    });
     if (dayBox) dayBox.hidden = !(state.phase === 'DAY' || state.phase === 'HUNTER_REVENGE');
     if (hunterWait) hunterWait.hidden = state.phase !== 'HUNTER_REVENGE';
     if (sheriffBox) sheriffBox.hidden = !(state.phase === 'SHERIFF_ELECTION' || state.phase === 'SHERIFF_TRANSFER');
@@ -1719,12 +1826,12 @@
     if (overBox) overBox.hidden = state.phase !== 'GAME_OVER';
 
     // 1. Night Steps (all 9 roles via NIGHT_STEP_META)
-    if (state.phase === 'NIGHT' || state.phase === 'ROLE_REVEAL') {
+    if (state.phase === 'NIGHT') {
       const stepsEl = elById('ww-host-night-steps');
       if (stepsEl) {
         stepsEl.innerHTML = '';
         const order = E()?.getActiveNightOrder?.() || c.getActiveNightOrder?.() || [];
-        const stepMeta = c.NIGHT_STEP_META || FALLBACK_NIGHT_STEP_META;
+        const stepMeta = c.NIGHT_STEP_META || {};
         const curIdx = state.nightStep ? order.indexOf(state.nightStep) : -1;
 
         order.forEach((stepKey, idx) => {
@@ -1734,7 +1841,7 @@
             if (idx < curIdx) li.classList.add('done');
             else if (idx === curIdx) li.classList.add('active');
           }
-          const meta = stepMeta[stepKey] || FALLBACK_NIGHT_STEP_META[stepKey];
+          const meta = stepMeta[stepKey];
           const labelSpan = document.createElement('span');
           labelSpan.textContent = meta ? meta.label : stepKey;
 
@@ -1751,13 +1858,17 @@
     // 2. Day & Revenge (Silenced banner, Hunter/Avenger wait, Weighted Vote Tally, Manual Lynch)
     if (state.phase === 'DAY' || state.phase === 'HUNTER_REVENGE') {
       const resultBanner = elById('ww-host-night-result-banner');
-      if (resultBanner) resultBanner.textContent = state.lastDawnSummary || '';
+      if (resultBanner) {
+        resultBanner.textContent = state.lastDawnSummary || '';
+        resultBanner.hidden = !state.lastDawnSummary;
+      }
 
       // [G3] Spellcaster silenced banner
       const silencedBanner = elById('ww-host-silenced-banner');
       if (silencedBanner) {
-        if (state.silencedId) {
-          const silencedTarget = findPlayer(state, state.silencedId);
+        // Chết là hết bị khóa miệng (Thợ Săn còn phải hô bắn). Chưa đọc tên người chết thì cứ hiện như thường, khỏi lộ.
+        const silencedTarget = state.silencedId ? findPlayer(state, state.silencedId) : null;
+        if (silencedTarget && (silencedTarget.alive || (state.unrevealed || []).includes(silencedTarget.id))) {
           silencedBanner.hidden = false;
           silencedBanner.textContent = `🔇 Hôm nay ${silencedTarget ? silencedTarget.name : '?'} bị Pháp Sư Câm khóa miệng — KHÔNG ĐƯỢC LÊN TIẾNG!`;
         } else {
@@ -1772,9 +1883,13 @@
         const actorTag = actor ? ` (${actor.name})` : '';
         const titleEl = qs('strong', hunterWait);
         const descEl = qs('p', hunterWait);
+        const skipRevengeBtn = elById('ww-host-skip-hunter');
+        if (skipRevengeBtn) {
+          skipRevengeBtn.textContent = state.pendingRevengeRole === 'avenger' ? 'Không kéo theo ai (Bỏ qua)' : 'Không bắn ai (Bỏ qua)';
+        }
         if (state.pendingRevengeRole === 'avenger') {
           if (titleEl) titleEl.textContent = `⚔️ Đang chờ Kẻ Báo Thù${actorTag} chọn người kéo theo!`;
-          if (descEl) descEl.textContent = 'Kẻ Báo Thù chọn 1 người còn sống trên điện thoại của mình để kéo theo xuống mồ (hoặc bấm bỏ qua bên dưới).';
+          if (descEl) descEl.textContent = 'Kẻ Báo Thù chọn 1 người trên điện thoại để kéo theo, hoặc bỏ qua.';
         } else {
           if (titleEl) titleEl.textContent = `🏹 Đang chờ Thợ Săn${actorTag} xác nhận phát súng!`;
           if (descEl) descEl.textContent = 'Thợ Săn hô bắn ở ngoài rồi tự bấm chọn người bị bắn trên điện thoại của mình (hoặc bấm bỏ qua bên dưới).';
@@ -1785,7 +1900,7 @@
       const tally = getTally();
       const votedTotal = Object.keys(state.dayVotes || {}).length;
       const voteProgress = elById('ww-host-vote-progress');
-      if (voteProgress) voteProgress.textContent = `${votedTotal}/${aliveCount} đã vote`;
+      if (voteProgress) voteProgress.textContent = `${votedTotal}/${aliveCount} đã bỏ phiếu`;
       const maxTallyVotes = Math.max(1, tally.topVotes || 1);
 
       const tallyEl = elById('ww-host-vote-tally');
@@ -1795,10 +1910,12 @@
 
       const finalizeBtn = elById('ww-host-finalize-vote');
       if (finalizeBtn) {
-        finalizeBtn.hidden = !(state.phase === 'DAY' && tally.entries && tally.entries.length > 0);
+        finalizeBtn.hidden = !(voteOpen && tally.entries && tally.entries.length > 0);
         if (!finalizeBtn.hidden) {
-          if (tally.isTie || tally.leaderId === '__skip__') {
-            finalizeBtn.textContent = '🤝 Chốt theo phiếu: Hòa / Không treo cổ ai';
+          if (tally.isTie && state.settings?.tieRule === 'revote' && !state.revoteUsed) {
+            finalizeBtn.textContent = '🔁 Đang hòa: bỏ phiếu lại giữa những người hòa';
+          } else if (tally.isTie || tally.leaderId === '__skip__') {
+            finalizeBtn.textContent = '🤝 Chốt: không treo cổ ai';
           } else {
             const leader = findPlayer(state, tally.leaderId);
             finalizeBtn.textContent = `⚖️ Chốt treo cổ ${leader ? leader.name : ''} (${formatVoteCount(tally.topVotes)} phiếu)`;
@@ -1808,7 +1925,7 @@
 
       // Direct manual lynch buttons
       const lynchGrid = elById('ww-host-lynch-grid');
-      const canLynch = state.phase === 'DAY';
+      const canLynch = voteOpen;
       if (lynchGrid) {
         lynchGrid.innerHTML = '';
         players
@@ -1828,7 +1945,7 @@
             btn.addEventListener('click', async () => {
               const ok = await askConfirm(
                 'Xác nhận treo cổ?',
-                `Xác nhận cả làng đã vote treo cổ ${p.name}?`
+                `Cả làng đã đồng ý treo cổ ${p.name}?`
               );
               if (ok) E()?.lynchPlayer?.(p.id);
             });
@@ -1882,7 +1999,7 @@
     if (!state) return;
     runHostScene(state);
     const isActive = state.phase !== 'LOBBY';
-    const phaseMode = state.phase === 'NIGHT' || state.phase === 'ROLE_REVEAL' ? 'NIGHT' : 'DAY';
+    const phaseMode = (state.phase === 'NIGHT' && !state.cardCheck) || state.phase === 'ROLE_REVEAL' ? 'NIGHT' : 'DAY';
     AppUI()?.setActiveGameMode?.(isActive, phaseMode);
 
     const lobbyEl = elById('ww-host-lobby');
@@ -1914,6 +2031,7 @@
 
   function init() {
     lastHostSceneKey = '';
+    lastDaySceneKey = '';
     clearHostTickTimer();
     registerHooks();
   }

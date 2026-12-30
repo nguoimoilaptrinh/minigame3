@@ -10,11 +10,15 @@
 //  * Reconnect: khi tab hiện lại / có mạng / pageshow / focus → ép MQTT nối lại, mở lại PeerJS, gọi onConnected()
 //    để game module JOIN lại và nhận đồng bộ đầy đủ. Có watchdog cho "socket zombie" của iOS.
 //  * Ba kênh độc lập, kênh nào lỗi / thiếu (CDN hỏng) cũng không ảnh hưởng kênh còn lại và không bao giờ throw.
+//  * Tìm phòng có ba đường, phòng khi mạng chặn: MQTT chính → MQTT dự phòng (hãng khác, cổng khác) → gõ thẳng máy
+//    Quản Trò qua PeerJS (cổng 443). Quản Trò mở mọi đường; người chơi chỉ giữ một đường MQTT, im tiếng mới mở thêm.
 window.RoomNetwork = (() => {
   const PREFIX = 'hoiquan-party-v4-m9x4k2';
   const ROOM_ID = 'hoiquan';
   const ROOM_LABEL = 'Hội Quán';
-  const MQTT_BROKER_URL = 'wss://broker.emqx.io:8084/mqtt';
+  // Theo thứ tự ưu tiên. Thêm đường mới chỉ cần thêm vào đây.
+  const MQTT_ROUTES = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'];
+  const GAME_TYPES = ['werewolf', 'spy'];
 
   const BEACON_EVERY = 2500;
   const BEACON_THROTTLE = 300;
@@ -32,8 +36,16 @@ window.RoomNetwork = (() => {
   const HIDDEN_STALE = 5000;
   const WAKE_RECREATE_GAP = 3000;
   const BACKOFF_MAX = 60000;
+  const MQTT_CONNECT_TIMEOUT = 10000; // máy chủ dự phòng có lúc 6 s mới trả lời
   const WATCH_SILENCE = 9000;
-  const WATCH_FIRST = 5000;
+  const WATCH_FIRST = 7000; // đủ để thử xong đường dự phòng rồi mới báo "chưa thấy phòng"
+  const ROUTE_CONNECT_WAIT = 3000; // chưa nối xong hoặc vừa đứt hẳn → mở thêm đường kia
+  const ROUTE_FIRST_WAIT = 4000; // nối được mà không thấy Quản Trò → mở thêm
+  const ROUTE_LOST_WAIT = 7000; // vẫn nối mà Quản Trò im bặt → mở thêm
+  const ROUTE_SETTLE = 10000; // mở nhiều đường quá 10 s mà đã nghe thấy Quản Trò → chỉ giữ một
+  const ROUTE_AUDIENCE = 30000; // đường dự phòng không có ai trong 30 s thì Quản Trò chỉ phát beacon ở đó
+  const SCOUT_AFTER = 6000;
+  const SCOUT_EVERY = 8000; // chưa thấy thì lần sau chờ gấp đôi, tối đa BACKOFF_MAX
   const SEEN_LIMIT = 800;
   const LARGE_PAYLOAD_BYTES = 1800;
 
@@ -242,6 +254,19 @@ window.RoomNetwork = (() => {
     };
   }
 
+  // Trả về mốc bắt đầu chờ, tính lại mỗi lần mở khóa điện thoại: để đường cũ kịp nối lại rồi mới dò đường khác.
+  // Gọi mỗi giây; hai lần gọi cách nhau quá 3 s nghĩa là máy vừa ngủ.
+  function createAwakeClock() {
+    let from = Date.now();
+    let last = from;
+    return () => {
+      const now = Date.now();
+      if (!isPageVisible() || now - last > 3000) from = now;
+      last = now;
+      return from;
+    };
+  }
+
   // Gọi khi app "thức dậy" (debounce 400 ms). fn(stale): stale = tab bị ẩn > 5 s hoặc vừa có mạng lại
   // → socket MQTT nhiều khả năng là zombie (iOS), nên dựng lại thay vì chỉ reconnect.
   function listenWake(scope, fn) {
@@ -274,7 +299,7 @@ window.RoomNetwork = (() => {
 
   // Sau khi thức dậy: socket nghi ngờ → dựng lại (cách nhau ≥ 3 s), ngược lại chỉ nối lại nếu đứt.
   function wakeMqtt(link, stale) {
-    if (stale && link.sinceRecreate() >= WAKE_RECREATE_GAP) link.recreate();
+    if (stale && link.sinceFresh() >= WAKE_RECREATE_GAP) link.recreate();
     else link.ensure();
   }
 
@@ -296,26 +321,31 @@ window.RoomNetwork = (() => {
   }
 
   // ---------------- MQTT link ----------------
-  // opts: { topics, clientTag, onPacket(obj), onSubscribed(), onState() }
+  // opts: { url, topics, clientTag, onPacket(obj), onSubscribed(), onState() }
   function createMqttLink(opts) {
     let client = null;
     let dead = false;
-    let lastRecreate = 0;
+    let dialingAt = 0; // đang bắt tay với máy chủ từ lúc nào (0 = không)
 
     function open() {
       if (dead || !window.mqtt || !isFn(window.mqtt.connect)) return;
       try {
-        const c = window.mqtt.connect(MQTT_BROKER_URL, {
+        const c = window.mqtt.connect(opts.url, {
           clientId: `hq3_${opts.clientTag}_${rand()}${rand().slice(0, 3)}`,
           clean: true,
           keepalive: 20,
-          connectTimeout: 8000,
+          connectTimeout: MQTT_CONNECT_TIMEOUT,
           reconnectPeriod: 2000
         });
         client = c;
+        dialingAt = Date.now();
         const live = () => !dead && client === c;
+        c.on('reconnect', () => {
+          if (live()) dialingAt = Date.now();
+        });
         c.on('connect', () => {
           if (!live()) return;
+          dialingAt = 0;
           try {
             c.subscribe(opts.topics, { qos: 0 }, () => {
               if (live()) opts.onSubscribed();
@@ -337,7 +367,9 @@ window.RoomNetwork = (() => {
         });
         ['offline', 'close', 'error', 'end'].forEach((evt) =>
           c.on(evt, () => {
-            if (live()) opts.onState();
+            if (!live()) return;
+            dialingAt = 0;
+            opts.onState();
           })
         );
       } catch (_) {
@@ -351,7 +383,6 @@ window.RoomNetwork = (() => {
 
     function recreate() {
       if (dead) return;
-      lastRecreate = Date.now();
       const old = client;
       client = null;
       try {
@@ -373,7 +404,8 @@ window.RoomNetwork = (() => {
       ensure() {
         if (dead) return;
         if (!client) return open();
-        if (!client.connected) {
+        // Đang bắt tay dở mà gọi reconnect() thì thành hai kết nối trùng tên, máy chủ đá cái cũ, cả hai rớt
+        if (!client.connected && Date.now() - dialingAt > MQTT_CONNECT_TIMEOUT) {
           try {
             client.reconnect();
           } catch (_) {
@@ -382,7 +414,6 @@ window.RoomNetwork = (() => {
         }
       },
       recreate,
-      sinceRecreate: () => Date.now() - lastRecreate,
       close() {
         dead = true;
         const old = client;
@@ -391,6 +422,112 @@ window.RoomNetwork = (() => {
           if (old) old.end(true);
         } catch (_) {}
       }
+    };
+  }
+
+  // ---------------- Nhiều đường MQTT ----------------
+  // Dùng như một link duy nhất. opts như createMqttLink (không có url), thêm:
+  //   all          : true = mở mọi đường và giữ mãi (Quản Trò); false = giữ một đường (người chơi)
+  //   isOther(raw) : gói này có đúng là của phía bên kia không (Quản Trò / người chơi)
+  const ROUTE_KEY = 'hq_route';
+  let bestRoute = 0; // đường lần trước nghe thấy Quản Trò, để F5 hay vào phòng khỏi phải dò lại
+  try {
+    if (MQTT_ROUTES[Number(window.sessionStorage.getItem(ROUTE_KEY))]) bestRoute = Number(window.sessionStorage.getItem(ROUTE_KEY));
+  } catch (_) {}
+
+  function createMqttRoutes(scope, opts) {
+    const links = MQTT_ROUTES.map(() => null);
+    const heardAt = MQTT_ROUTES.map(() => 0);
+    let lastFresh = 0; // lần gần nhất dựng lại hoặc vừa nối xong một đường
+    let lastOpened = 0;
+    const awakeFrom = createAwakeClock();
+
+    const each = (fn) => links.forEach((l, i) => l && fn(l, i));
+    const isUp = () => links.some((l) => l && l.isUp());
+    const hearing = () => links.findIndex((l, i) => l && l.isUp() && Date.now() - heardAt[i] < ROUTE_LOST_WAIT);
+
+    function openRoute(i) {
+      if (links[i]) return;
+      let everUp = false;
+      lastOpened = Date.now();
+      const link = createMqttLink({
+        url: MQTT_ROUTES[i],
+        topics: opts.topics,
+        clientTag: opts.clientTag,
+        onPacket(raw) {
+          if (raw && opts.isOther(raw)) {
+            heardAt[i] = Date.now();
+            if (!opts.all) rememberRoute(hearing());
+          }
+          opts.onPacket(raw);
+        },
+        onSubscribed() {
+          lastFresh = Date.now();
+          opts.onSubscribed();
+        },
+        onState() {
+          if (link.isUp()) everUp = true;
+          else if (!everUp) openAll(); // bị chặn hẳn: khỏi chờ
+          opts.onState();
+        }
+      });
+      links[i] = link;
+      link.open();
+    }
+
+    function openAll() {
+      if (!scope.dead) MQTT_ROUTES.forEach((_, i) => openRoute(i));
+    }
+
+    function rememberRoute(i) {
+      if (i < 0 || i === bestRoute) return;
+      bestRoute = i;
+      try {
+        window.sessionStorage.setItem(ROUTE_KEY, String(i));
+      } catch (_) {}
+    }
+
+    // Chỉ chạy ở phía người chơi
+    function tick() {
+      const now = Date.now();
+      const awake = awakeFrom();
+      if (!isPageVisible()) return;
+      const good = hearing();
+      if (good >= 0) {
+        if (now - lastOpened > ROUTE_SETTLE) {
+          each((l, i) => {
+            if (i === good) return;
+            links[i] = null;
+            l.close();
+          });
+        }
+        return;
+      }
+      const lastHeard = Math.max(...heardAt);
+      const wait = !isUp() ? ROUTE_CONNECT_WAIT : lastHeard ? ROUTE_LOST_WAIT : ROUTE_FIRST_WAIT;
+      if (now - Math.max(awake, lastHeard) > wait) openAll();
+    }
+
+    return {
+      open() {
+        if (opts.all) return openAll();
+        openRoute(bestRoute);
+        scope.every(tick, 1000);
+      },
+      isUp,
+      isHearing: () => hearing() >= 0,
+      publish(topic, text, toEveryRoute) {
+        each((l, i) => {
+          if (!opts.all || toEveryRoute || i === 0 || Date.now() - heardAt[i] < ROUTE_AUDIENCE) l.publish(topic, text);
+        });
+      },
+      ensure: () => each((l) => l.ensure()),
+      recreate() {
+        lastFresh = Date.now();
+        each((l) => l.recreate());
+      },
+      sinceFresh: () => Date.now() - lastFresh,
+      close: () => each((l) => l.close())
     };
   }
 
@@ -405,7 +542,7 @@ window.RoomNetwork = (() => {
         lastHeardSeen = heard;
         gap = RECREATE_MIN_GAP;
       }
-      if (!isPageVisible() || !link.isUp() || link.sinceRecreate() < gap) return;
+      if (!isPageVisible() || !link.isUp() || link.sinceFresh() < gap) return; // vừa nối xong thì chờ đã, đừng đập
       const now = Date.now();
       if (!heard && now - startedAt < NEVER_SEEN_GRACE) return;
       if (now - (heard || startedAt) > ZOMBIE_AFTER) {
@@ -436,7 +573,7 @@ window.RoomNetwork = (() => {
     const wantDir = isHost ? 'to-host' : 'to-clients';
     const outDir = isHost ? 'to-clients' : 'to-host';
     const effectiveClub = isHost ? ensureHostClubKey() : getClubKey();
-    const hostPeerId = `hq4-${ROOM_ID}-${effectiveClub}-${gameType}-host`;
+    const hostPeerId = peerIdOfHost(effectiveClub, gameType);
     const topicBase = `${PREFIX}/${ROOM_ID}_${effectiveClub}`;
     const topicIn = `${topicBase}/${gameType}/${wantDir}`;
     const topicOut = `${topicBase}/${gameType}/${outDir}`;
@@ -607,7 +744,7 @@ window.RoomNetwork = (() => {
           }
         }
         if (!skipMqtt) {
-          mqtt.publish(topic, text);
+          mqtt.publish(topic, text, packet.type === 'ROOM_BEACON');
         }
         return;
       }
@@ -691,7 +828,9 @@ window.RoomNetwork = (() => {
     }
 
     // ----- MQTT -----
-    const mqtt = createMqttLink({
+    const mqtt = createMqttRoutes(scope, {
+      all: isHost,
+      isOther: (raw) => raw.dir === wantDir || (!isHost && raw.dir === 'beacon' && !!raw.payload && raw.payload.game === gameType),
       topics: [topicIn, topicBeacon],
       clientTag: clientId,
       onPacket: handleIncoming,
@@ -786,7 +925,11 @@ window.RoomNetwork = (() => {
     }
 
     function ensurePeer() {
-      if (closed || typeof window.Peer !== 'function') return;
+      if (closed) return;
+      if (typeof window.Peer !== 'function') {
+        scope.after(() => !closed && loadPeerLib(ensurePeer), PEER_LIB_DELAY);
+        return;
+      }
       try {
         if (!peer || peer.destroyed) {
           peer = null;
@@ -905,7 +1048,86 @@ window.RoomNetwork = (() => {
     };
   }
 
+  // ---------------- Nạp PeerJS sau ----------------
+  // Vừa nạp là PeerJS dò khả năng WebRTC, điện thoại yếu đứng hình khoảng 0,4 giây. Nên chờ vào phòng
+  // xong xuôi (đã nối bằng MQTT) mới nạp, không để khựng lúc mở app hay lúc đang gõ tên.
+  const PEER_LIB_DELAY = 1500;
+  let peerLibTag = null;
+  function loadPeerLib(onReady) {
+    if (typeof document === 'undefined' || !isFn(document.querySelector)) return;
+    if (!peerLibTag) {
+      const near = document.querySelector('script[src*="mqtt.min.js"]');
+      if (!near || !near.src || !document.head) return;
+      peerLibTag = document.createElement('script');
+      peerLibTag.src = near.src.replace('mqtt.min.js', 'peerjs.min.js');
+      peerLibTag.onerror = () => {
+        peerLibTag.remove();
+        peerLibTag = null; // mất mạng: lần thử sau nạp lại
+      };
+      document.head.appendChild(peerLibTag);
+    }
+    peerLibTag.addEventListener('load', onReady);
+  }
+
+  function peerIdOfHost(club, gameType) {
+    return `hq4-${ROOM_ID}-${club}-${gameType}-host`;
+  }
+
+  // ---------------- Dò phòng bằng PeerJS ----------------
+  // Đường cuối cùng, khi mạng chỉ mở cổng 443: gọi thẳng máy Quản Trò của từng game. Nối được là máy đó gửi
+  // beacon ngay. knock() chỉ gọi khi đang im tiếng nên lần nào cũng bỏ kết nối cũ, gọi lại từ đầu.
+  function createPeerScout(club, onPacket) {
+    let peer = null;
+    let conns = [];
+    let on = false;
+
+    function hangUp() {
+      conns.splice(0).forEach((c) => closeQuietly(c, 'close'));
+    }
+
+    function dial() {
+      hangUp();
+      conns = GAME_TYPES.map((g) => peer.connect(peerIdOfHost(club, g), { reliable: true })).filter(Boolean);
+      conns.forEach((c) => {
+        c.on('data', (raw) => on && onPacket(raw));
+        c.on('error', noop);
+      });
+    }
+
+    function call() {
+      if (!on) return;
+      try {
+        if (!peer || peer.destroyed) {
+          const p = (peer = new window.Peer());
+          p.on('open', () => on && peer === p && dial());
+          p.on('error', noop); // "không có máy này" cũng vào đây
+        } else if (peer.disconnected) {
+          peer.reconnect();
+        } else if (peer.open) {
+          dial();
+        }
+      } catch (_) {}
+    }
+
+    return {
+      knock() {
+        on = true;
+        if (typeof window.Peer === 'function') call();
+        else loadPeerLib(call);
+      },
+      isUp: () => conns.some((c) => c.open),
+      close() {
+        on = false;
+        hangUp();
+        closeQuietly(peer, 'destroy');
+        peer = null;
+      }
+    };
+  }
+
   // ---------------- watchBeacon ----------------
+  // Trả về hàm dừng, kèm: .seek() = người chơi đang cần vào phòng, dò cả bằng PeerJS;
+  //                       .isUp() = có đường nào ra được mạng không
   function watchBeacon(cb) {
     const callback = isFn(cb) ? cb : noop;
     const scope = createScope();
@@ -915,6 +1137,10 @@ window.RoomNetwork = (() => {
     let lastBeacon = 0;
     let silentFired = false;
     let stopped = false;
+    let seeking = false;
+    let knockedAt = 0;
+    let knockGap = SCOUT_EVERY;
+    const awakeFrom = createAwakeClock();
     const effectiveClub = getClubKey();
 
     function handle(raw) {
@@ -926,13 +1152,18 @@ window.RoomNetwork = (() => {
       if (!raw.payload || typeof raw.payload !== 'object') return;
       lastBeacon = Date.now();
       silentFired = false;
+      seeking = false;
+      knockGap = SCOUT_EVERY;
       try {
         callback(raw.payload);
       } catch (_) {}
     }
 
     const bc = openBroadcast(`${PREFIX}_${ROOM_ID}_${effectiveClub}_beacon`, handle);
-    const mqtt = createMqttLink({
+    const scout = createPeerScout(effectiveClub, handle);
+    const mqtt = createMqttRoutes(scope, {
+      all: false,
+      isOther: (raw) => raw.dir === 'beacon',
       topics: [`${PREFIX}/${ROOM_ID}_${effectiveClub}/beacon`],
       clientTag: myId,
       onPacket: handle,
@@ -940,6 +1171,22 @@ window.RoomNetwork = (() => {
       onState: noop
     });
     mqtt.open();
+
+    scope.every(() => {
+      const now = Date.now();
+      const quietFrom = Math.max(awakeFrom(), lastBeacon);
+      if (mqtt.isHearing()) {
+        if (knockedAt) scout.close();
+        knockedAt = 0;
+        return;
+      }
+      if (!isPageVisible() || now - quietFrom < SCOUT_AFTER) return;
+      if ((seeking || !mqtt.isUp()) && now - knockedAt > knockGap) {
+        if (knockedAt) knockGap = Math.min(knockGap * 2, BACKOFF_MAX);
+        knockedAt = now;
+        scout.knock();
+      }
+    }, 1000);
 
     scope.every(() => {
       if (silentFired) return;
@@ -960,9 +1207,15 @@ window.RoomNetwork = (() => {
       stopped = true;
       scope.dispose();
       mqtt.close();
+      scout.close();
       closeQuietly(bc, 'close');
     }
     stop.stop = stop;
+    stop.seek = () => {
+      seeking = true;
+      knockGap = SCOUT_EVERY;
+    };
+    stop.isUp = () => mqtt.isUp() || scout.isUp();
     return stop;
   }
 

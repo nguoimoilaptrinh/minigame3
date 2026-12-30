@@ -283,7 +283,9 @@
 
     const deaths = wwState.deaths && typeof wwState.deaths === 'object' ? wwState.deaths : {};
     const lovers = Array.isArray(wwState.lovers) ? wwState.lovers : [];
-    const dayVotes = wwState.dayVotes && typeof wwState.dayVotes === 'object' ? wwState.dayVotes : {};
+    // Phiếu của ngày cuối: dayVotes đã được dọn sạch trước khi xét thắng thua nên phải đọc lastDayVotes
+    const dayVotes =
+      wwState.lastDayVotes && Object.keys(wwState.lastDayVotes).length ? wwState.lastDayVotes : wwState.dayVotes || {};
     const playersById = new Map();
     for (const p of wwState.players) {
       if (p && p.id) playersById.set(p.id, p);
@@ -1115,7 +1117,7 @@
     ctx.fillStyle = 'rgba(148, 163, 184, 0.85)';
     const nowStr = new Date().toLocaleDateString('vi-VN');
     ctx.font = '600 20px "Be Vietnam Pro", "Segoe UI", Arial, sans-serif';
-    ctx.fillText(`Hội Quán Ma Sói & Gián Điệp v4.0  •  Kỷ niệm ngày ${nowStr}`, 540, CANVAS_HEIGHT - 68);
+    ctx.fillText(`Hội Quán Ma Sói & Gián Điệp v5.4  •  Kỷ niệm ngày ${nowStr}`, 540, CANVAS_HEIGHT - 68);
     ctx.restore();
 
     return canvas;

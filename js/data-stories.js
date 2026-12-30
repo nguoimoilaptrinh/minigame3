@@ -1,4 +1,4 @@
-// js/data-stories.js — Kho cốt truyện và lời dẫn biến thiên v4.0 (Mặc định TẮT / Chuẩn v3.3)
+// js/data-stories.js — Lời dẫn của Bot Quản Trò và các chủ đề kể chuyện (v5.0)
 window.GameData = window.GameData || {};
 
 (() => {
@@ -10,7 +10,7 @@ window.GameData = window.GameData || {};
   const STORY_THEMES = {
     classic: {
       id: 'classic',
-      name: 'Mặc định (Chuẩn mực v3.3)',
+      name: 'Cổ điển',
       desc: 'Lời dẫn ngắn gọn, chuẩn mực, tập trung vào nhịp chơi nhanh.'
     },
     foggy_village: {
@@ -36,37 +36,48 @@ window.GameData = window.GameData || {};
     campaignMode: false
   };
 
-  // Lời dẫn chuẩn mực v3.3 (Dùng làm mốc cơ sở 100% không đổi) + bổ sung khóa v4.0
+  // Lời dẫn chuẩn. Câu nào có tệp giọng thu sẵn thì chữ ở đây phải trùng với scripts/generate_voices.py
+  // (tệp giọng bỏ tên riêng), để chữ trên màn hình và lời Bot đọc không bao giờ lệch nhau.
   const BASE_NARRATIONS = {
-    night_start: 'Trời đã tối rồi, xin mời tất cả mọi người đi ngủ.',
-    call_cupid: 'Thần Tình Yêu ơi, hãy thức dậy và chọn hai người để se duyên nào.',
-    call_guard: 'Bảo Vệ ơi, đêm nay bạn muốn bảo vệ ai?',
-    call_werewolf: 'Bầy Sói ơi, hãy mở mắt ra, nhìn đồng bọn và chọn con mồi đêm nay.',
-    call_alpha_wolf: 'Sói Đầu Đàn ơi, bạn có muốn dùng quyền Nguyền biến nạn nhân thành Sói không?',
-    call_seer: 'Tiên Tri ơi, đêm nay bạn muốn soi ai để tìm ra chân tướng?',
-    call_witch: 'Phù Thủy ơi, đêm nay có người gặp nạn, bạn có muốn cứu hay dùng độc giết ai không?',
-    call_serial_killer: 'Sát Nhân Độc Hành ơi, hãy thức dậy chọn mục tiêu thanh trừng đêm nay.',
-    call_spellcaster: 'Pháp Sư Câm ơi, hãy thức dậy chọn một người bị khóa miệng vào ngày mai.',
-    call_detective: 'Thám Tử ơi, hãy thức dậy chọn hai người để kiểm tra xem họ cùng phe hay khác phe.',
+    game_start: 'Trò chơi Ma Sói bắt đầu! Mọi người hãy nhấn và giữ thẻ bài trên điện thoại để xem vai trò bí mật của mình nhé.',
+    card_wait: 'Còn vài người chưa xem thẻ bài. Mọi người kiểm tra điện thoại giúp nhé!',
+    lovers_check: 'Bây giờ, tất cả mọi người hãy mở mắt và giữ thẻ bài trên điện thoại của mình, để xem mình có được se duyên không. Nhớ đừng nhìn điện thoại của người khác nhé!',
+    dawn_check: 'Trước khi thảo luận, tất cả mọi người hãy giữ thẻ bài để kiểm tra thân phận của mình sáng nay.',
+    day_start: 'Xin mời cả làng thảo luận để tìm ra Ma Sói. Ai đã quyết định thì bỏ phiếu trên điện thoại.',
+    night_start: 'Trời đã tối rồi, xin mời tất cả mọi người nhắm mắt lại.',
+    call_cupid: 'Thần Tình Yêu ơi, hãy mở mắt ra và chọn hai người để se duyên.',
+    call_guard: 'Bảo Vệ ơi, hãy mở mắt ra. Đêm nay bạn muốn bảo vệ ai?',
+    call_werewolf: 'Bầy Sói ơi, hãy mở mắt ra và cùng chọn con mồi đêm nay.',
+    call_serial_killer: 'Sát Nhân ơi, hãy mở mắt ra và chọn mục tiêu đêm nay.',
+    call_witch: 'Phù Thủy ơi, hãy mở mắt ra. Đêm nay bạn có dùng bình thuốc nào không?',
+    call_seer: 'Tiên Tri ơi, hãy mở mắt ra. Đêm nay bạn muốn soi ai?',
+    call_detective: 'Thám Tử ơi, hãy mở mắt ra và chọn hai người để so phe.',
+    call_spellcaster: 'Pháp Sư Câm ơi, hãy mở mắt ra. Ngày mai bạn muốn khóa miệng ai?',
+    sleep_cupid: 'Xin mời Thần Tình Yêu nhắm mắt lại.',
+    sleep_all: 'Xin mời tất cả nhắm mắt lại, đêm nay vẫn còn dài.',
+    sleep_guard: 'Xin mời Bảo Vệ nhắm mắt lại.',
+    sleep_werewolf: 'Xin mời bầy Sói nhắm mắt lại.',
+    sleep_serial_killer: 'Xin mời Sát Nhân nhắm mắt lại.',
+    sleep_witch: 'Xin mời Phù Thủy nhắm mắt lại.',
+    sleep_seer: 'Xin mời Tiên Tri nhắm mắt lại.',
+    sleep_detective: 'Xin mời Thám Tử nhắm mắt lại.',
+    sleep_spellcaster: 'Xin mời Pháp Sư Câm nhắm mắt lại.',
     morning_peaceful: 'Trời đã sáng, một đêm thật bình yên, không có ai bị hại!',
     morning_deaths: 'Trời đã sáng, đêm qua ngôi làng đã xảy ra biến cố đau thương. Người thiệt mạng là: {names}.',
     vote_start: 'Đã đến giờ biểu quyết treo cổ, hãy cân nhắc kỹ và bấm phiếu trên điện thoại.',
-    vote_tie_revote: 'Số phiếu bị hòa! Cả làng sẽ tiến hành bỏ phiếu lại một lần nữa giữa những người bằng phiếu.',
-    vote_tie_none: 'Số phiếu vẫn hòa! Hôm nay trời đã muộn, không ai bị treo cổ.',
-    vote_eliminated: 'Kết quả biểu quyết: Người bị đưa lên giàn treo cổ hôm nay là {name}.',
+    vote_tie_revote: 'Số phiếu bị hòa giữa {names}! Cả làng hãy bỏ phiếu lại giữa những người đang hòa.',
+    vote_tie_none: 'Số phiếu hòa nhau! Hôm nay không ai bị treo cổ.',
+    vote_eliminated: 'Kết quả biểu quyết, người bị đưa lên giàn treo cổ hôm nay là {name}.',
     game_over_werewolf: 'Trò chơi kết thúc! Phe Ma Sói đã hoàn toàn làm chủ ngôi làng!',
     game_over_villager: 'Trò chơi kết thúc! Dân làng đã tiêu diệt hết Ma Sói và giành chiến thắng rực rỡ!',
-    game_over_lovers: 'Trò chơi kết thúc! Tình yêu đích thực đã chiến thắng, Cặp Đôi Tình Nhân đã giành thắng lợi duy nhất!',
-    game_over_serial_killer: 'Trò chơi kết thúc! Sát Nhân Độc Hành đã sống sót cuối cùng và quét sạch tất cả!',
+    game_over_serial_killer: 'Trò chơi kết thúc! Sát Nhân đã sống sót tới cuối cùng và chiến thắng một mình!',
     game_over_jester: 'Trò chơi kết thúc! Thằng Ngố đã lừa được cả làng treo cổ mình và thắng ngay lập tức!',
+    game_over_draw: 'Trò chơi kết thúc! Không còn một ai sống sót. Ván này hòa, không phe nào chiến thắng!',
     day_no_lynch: 'Hôm nay không có ai bị treo cổ. Màn đêm lại chuẩn bị buông xuống...',
     night_silenced: 'Chú ý! Hôm nay {silencedName} đã bị Pháp Sư Câm khóa miệng, tuyệt đối không được phát biểu hay ra dấu!',
     sheriff_elected: 'Chúc mừng {name} đã được cả làng tin tưởng bầu làm Trưởng Làng, nắm giữ 1,5 phiếu quyền lực!',
     sheriff_transfer: 'Trưởng Làng trước khi ngã xuống đã trao lại huy hiệu quyền lực cho {name}!',
     last_words: 'Trước khi rời cuộc chơi, {name} có vài giây nói lời trăng trối cuối cùng!',
-    hunter_revenge: 'Thợ Săn {name} trước khi ngã xuống đã kịp bóp cò kéo theo một mục tiêu!',
-    avenger_revenge: 'Kẻ Báo Thù {name} bị treo cổ đã kích hoạt lời nguyền kéo theo một người chết chung!',
-    cursed_turned: 'Bóng tối đã đánh thức dòng máu sói trong một dân làng...',
     campaign_intro: ''
   };
 
@@ -79,11 +90,10 @@ window.GameData = window.GameData || {};
         'Gió rít qua khe cửa gỗ mục, màn đêm đặc quánh đã buông xuống. Mọi người hãy chìm vào giấc ngủ.'
       ],
       call_cupid: 'Trong làn sương mờ ảo, Thần Tình Yêu hãy thức dậy se duyên cho hai linh hồn.',
-      call_guard: 'Người gác đêm ơi, giữa màn sương đặc quánh này, bạn muốn che chở cho ai?',
+      call_guard: 'Bảo Vệ ơi, giữa màn sương đặc quánh này, bạn muốn che chở cho ai?',
       call_werewolf: 'Bầy Sói đói khát trong rừng sương, hãy mở mắt nhận diện đồng loại và chọn con mồi đêm nay.',
-      call_alpha_wolf: 'Sói Đầu Đàn quyền uy, bạn có muốn gieo lời nguyền biến nạn nhân thành Sói không?',
       call_seer: 'Tiên Tri nơi tháp chuông cổ, hãy thức dậy vén màn sương soi thấu một linh hồn.',
-      call_witch: 'Phù Thủy trong căn chòi u tối, đêm nay có người gặp nạn, bạn dùng thuốc cứu hay thuốc độc?',
+      call_witch: 'Phù Thủy trong căn chòi u tối, hãy thức dậy. Đêm nay bạn có dùng tới thuốc cứu hay thuốc độc không?',
       call_serial_killer: 'Kẻ Sát Nhân ẩn mình trong sương mù, hãy lặng lẽ chọn nạn nhân tiếp theo.',
       call_spellcaster: 'Pháp Sư Câm ơi, hãy niệm chú khóa miệng một kẻ xấu số vào sáng mai.',
       call_detective: 'Thám Tử ơi, hãy lần theo dấu vết trong sương để đối chiếu hai người đêm nay.',
@@ -103,20 +113,16 @@ window.GameData = window.GameData || {};
         'Đến giờ phán xét giữa quảng trường sương mù! Cả làng hãy bỏ phiếu trên điện thoại.',
         'Ánh mắt nghi ngờ đổ dồn về nhau, hãy quyết định xem ai phải rời khỏi ngôi làng hôm nay.'
       ],
-      vote_tie_revote: 'Lá phiếu chia đôi giữa màn sương! Cả làng phải bỏ phiếu lại một lần nữa.',
+      vote_tie_revote: 'Lá phiếu chia đôi giữa màn sương! Cả làng bỏ phiếu lại giữa {names}.',
       vote_tie_none: 'Bóng tối lại sắp phủ xuống mà phiếu vẫn hòa! Hôm nay không ai bị treo cổ.',
       vote_eliminated: 'Ánh lửa bập bùng tiễn bước kẻ bị kết tội: {name} đã chính thức lên giàn treo cổ!',
       day_no_lynch: 'Không ai bị đưa lên giá treo cổ hôm nay. Sương mù lại bắt đầu kéo về...',
       sheriff_elected: 'Giữa thời khắc đen tối, {name} được suy tôn làm Trưởng Làng với 1,5 phiếu uy quyền!',
       sheriff_transfer: 'Trước lúc lìa đời trong sương lạnh, Trưởng Làng đã trao huy hiệu lại cho {name}!',
       last_words: 'Trước khi màn sương nuốt trọn, {name} có vài giây trăng trối cuối cùng!',
-      hunter_revenge: 'Thợ Săn {name} trước khi gục ngã vẫn kịp nổ phát súng vang dội vào màn sương!',
-      avenger_revenge: 'Oán khí bùng phát! Kẻ Báo Thù {name} kéo theo một linh hồn xuống mồ chung!',
-      cursed_turned: 'Trong tiếng tru giữa rừng sương, dòng máu sói ẩn giấu vừa thức tỉnh...',
       game_over_werewolf: 'Màn sương đỏ rực bao trùm tất cả! Bầy Sói đã làm chủ hoàn toàn ngôi làng ma ám!',
       game_over_villager: 'Bình minh rực sáng xua tan vĩnh viễn bóng tối! Dân làng đã tiêu diệt sạch bầy Sói!',
-      game_over_lovers: 'Giữa chốn địa ngục sương mù, chỉ có tình yêu đích thực sống sót! Cặp Đôi chiến thắng!',
-      game_over_serial_killer: 'Không Sói, chẳng Dân, chỉ còn Sát Nhân Độc Hành đứng cười lạnh giữa biển sương!',
+      game_over_serial_killer: 'Sát Nhân đứng cười lạnh giữa biển sương, một mình làm chủ cuộc chơi!',
       game_over_jester: 'Ha ha! Thằng Ngố đã lừa cả làng sương mù treo cổ mình và thắng ngoạn mục!'
     },
 
@@ -126,12 +132,11 @@ window.GameData = window.GameData || {};
         'Tạm dừng kèo nhậu, úp mặt xuống bàn đi ngủ hết nào! Ai he hé mắt là phạt một ly đầy.',
         'Đèn tắt nhạc lên! Mời các con giời nhắm mắt giữ sức cho kèo đấu trí đêm nay.'
       ],
-      call_cupid: 'Thần Tình Yêu ơi, dậy ghép kèo cho hai đứa ngồi cạnh nhau thành đôi uyên ương nào!',
+      call_cupid: 'Thần Tình Yêu ơi, dậy ghép đại hai đứa bất kỳ thành đôi uyên ương nào!',
       call_guard: 'Bảo Vệ ơi, đêm nay bạn muốn đỡ đạn hộ chiến hữu nào trên bàn nhậu?',
       call_werewolf: 'Bầy Sói ơi, mở mắt ra nháy nhau rồi chốt nhanh một nạn nhân cho anh em còn nhậu tiếp!',
-      call_alpha_wolf: 'Sói Đầu Đàn ơi, có muốn cắn nhẹ biến nạn nhân thành đồng bọn nhậu chung phe không?',
       call_seer: 'Tiên Tri ơi, dậy soi nhân phẩm xem đứa nào đang gáy to mà thực chất là Sói nào!',
-      call_witch: 'Phù Thủy ơi, có người sắp gục trên bàn rồi, cứu bạn hay tiện tay tiễn thêm một đứa?',
+      call_witch: 'Phù Thủy ơi, dậy kiểm tra tủ thuốc nào! Đêm nay cứu một đứa, tiễn một đứa, hay để dành?',
       call_serial_killer: 'Sát Nhân ơi, không cần phe phái gì hết, dậy xiên nhẹ một đứa cho bàn nhậu đỡ ồn!',
       call_spellcaster: 'Pháp Sư Câm ơi, dậy dán băng keo vô mồm một đứa hay nói đạo lý nhất bàn đi!',
       call_detective: 'Thám Tử ơi, dậy check xem hai khứa kia có đang cấu kết bóp đồng đội không!',
@@ -151,20 +156,16 @@ window.GameData = window.GameData || {};
         'Ai mặt gian nhất bàn thì bấm nút ngay! Biểu quyết treo cổ chính thức bắt đầu.',
         'Giờ phán xét tới rồi, coi chừng bị mấy con Sói nó thao túng tâm lý hết cả lũ đấy!'
       ],
-      vote_tie_revote: 'Kèo căng đét, phiếu hòa rồi! Bầu lại phát nữa cho ra ngô ra khoai nào!',
+      vote_tie_revote: 'Kèo căng đét, phiếu hòa rồi! Bầu lại giữa {names} cho ra ngô ra khoai nào!',
       vote_tie_none: 'Vẫn hòa luôn! Thôi giải tán ai về nhà nấy, hôm nay không treo cổ ai hết.',
       vote_eliminated: 'Chốt đơn! Cả bàn đồng lòng tiễn {name} lên đường ra ngoài hóng gió!',
       day_no_lynch: 'Hôm nay hòa bình hữu nghị, không ai bị treo cổ. Chuẩn bị tắt đèn đi ngủ tiếp!',
       sheriff_elected: 'Vỗ tay! {name} chính thức lên chức Trưởng Làng, cầm hẳn 1,5 phiếu đi dọa thiên hạ!',
       sheriff_transfer: 'Trước khi bay màu, Trưởng Làng kịp ném lại chiếc ghế quyền lực cho {name}!',
       last_words: 'Cho {name} vài giây gào thét trăng trối lần cuối trước khi khóa mic!',
-      hunter_revenge: 'Bùm! Thợ Săn {name} trước khi out game vẫn kịp kéo thêm một khứa chết chung cho vui!',
-      avenger_revenge: 'Cay cú cực độ! Kẻ Báo Thù {name} bị treo cổ lập tức kéo một người xuống hố cùng!',
-      cursed_turned: 'Ối dồi ôi, vừa có một dân làng bị cắn xong mọc luôn nanh sói rồi kìa!',
       game_over_werewolf: 'Toang cả bàn! Phe Ma Sói lừa lọc đỉnh cao đã dọn sạch bàn nhậu và thắng tuyệt đối!',
       game_over_villager: 'Đỉnh cao nhân phẩm! Dân làng đã lột mặt nạ hết bầy Sói và thắng giòn giã!',
-      game_over_lovers: 'Tất cả chỉ là nền cho tình yêu! Cặp Đôi Tình Nhân ôm nhau thắng trọn cả ván!',
-      game_over_serial_killer: 'Quá khét! Sát Nhân Độc Hành cân cả bản đồ, tiễn hết Sói lẫn Dân ra chuồng gà!',
+      game_over_serial_killer: 'Quá khét! Sát Nhân một mình cân cả bản đồ và ẵm trọn chiến thắng!',
       game_over_jester: 'Bị lừa tập thể rồi! Thằng Ngố cười khà khà ôm cúp chiến thắng nhờ cú treo cổ đi vào lòng đất!'
     },
 
@@ -175,12 +176,11 @@ window.GameData = window.GameData || {};
         'Bão tố gõ cửa kính lâu đài, đêm nay lại có kẻ toan tính mưu đồ đen tối. Xin hãy an giấc.'
       ],
       call_cupid: 'Thần Tình Yêu ẩn danh ơi, xin hãy chọn hai vị khách để kết nên mối lương duyên định mệnh.',
-      call_guard: 'Vệ sĩ tận tụy ơi, đêm nay bạn chọn canh gác trước cửa phòng vị khách nào?',
+      call_guard: 'Bảo Vệ tận tụy ơi, đêm nay bạn chọn canh gác trước cửa phòng vị khách nào?',
       call_werewolf: 'Những kẻ mang mặt nạ Sói trong dinh thự, hãy mở mắt trao đổi ánh nhìn và chọn mục tiêu đêm nay.',
-      call_alpha_wolf: 'Chủ nhân bóng tối Đầu Đàn, ngài có muốn dùng lời nguyền chiêu mộ thêm đồng phạm đêm nay?',
-      call_seer: 'Nhà Chiêm Tinh ơi, hãy mở mắt và khám phá hồ sơ bí mật của một vị khách.',
-      call_witch: 'Bậc thầy Độc Dược ơi, có người vừa trúng bẫy trong đêm, bạn sẽ giải cứu hay hạ độc ai khác?',
-      call_serial_killer: 'Sát Thủ Lạnh Lùng ơi, hãy hành động một mình và chọn mục tiêu thanh trừng đêm nay.',
+      call_seer: 'Tiên Tri ơi, hãy mở mắt và khám phá hồ sơ bí mật của một vị khách.',
+      call_witch: 'Phù Thủy ơi, xin hãy thức dậy. Đêm nay ngài có mở đến lọ thuốc nào không?',
+      call_serial_killer: 'Sát Nhân ơi, hãy hành động một mình và chọn mục tiêu thanh trừng đêm nay.',
       call_spellcaster: 'Pháp Sư Câm ơi, hãy tước đi quyền phát ngôn của một vị khách vào buổi sáng mai.',
       call_detective: 'Thám Tử lừng danh ơi, hãy đối chiếu chứng cứ để xem hai vị khách có cùng phe hay không.',
       morning_peaceful: [
@@ -199,20 +199,16 @@ window.GameData = window.GameData || {};
         'Mọi manh mối đã đặt lên bàn. Xin các vị khách bỏ phiếu quyết định số phận kẻ bị nghi ngờ.',
         'Không thể chần chừ thêm nữa, hãy bấm phiếu trên điện thoại để trục xuất hung thủ khỏi dinh thự!'
       ],
-      vote_tie_revote: 'Hội đồng phân vân với số phiếu ngang nhau! Xin tiến hành bỏ phiếu lại giữa các nghi phạm.',
+      vote_tie_revote: 'Hội đồng phân vân với số phiếu ngang nhau! Xin bỏ phiếu lại giữa các nghi phạm {names}.',
       vote_tie_none: 'Bế tắc hoàn toàn! Không đủ chứng cứ kết tội, hôm nay không ai bị trục xuất.',
       vote_eliminated: 'Phán quyết đã được thi hành! {name} chính thức bị kết án và đưa khỏi dinh thự.',
       day_no_lynch: 'Phiên xét xử khép lại mà chưa tìm ra hung thủ. Bóng đêm lại bao phủ tòa dinh thự...',
       sheriff_elected: 'Xin chúc mừng {name} được tín nhiệm giữ chức Trưởng Làng, nắm giữ lá phiếu 1,5 quyền lực!',
       sheriff_transfer: 'Trước khi nhắm mắt, Trưởng Làng đã trao lại chiếc nhẫn ấn tín cho {name}!',
       last_words: 'Theo nghi thức cuối cùng, {name} có vài giây để lại lời trăng trối trước toàn thể dinh thự!',
-      hunter_revenge: 'Viên đạn cuối cùng! Thợ Săn {name} trước khi ngã xuống đã kịp bắn gục một nghi phạm!',
-      avenger_revenge: 'Bản án kéo theo bi kịch! Kẻ Báo Thù {name} kích hoạt cái bẫy khiến một người chết chung!',
-      cursed_turned: 'Một bí mật kinh hoàng vừa lộ diện: dòng máu sói trong một vị khách đã bị đánh thức...',
       game_over_werewolf: 'Vụ án khép lại trong bi kịch! Bầy Sói đã hạ màn và chiếm trọn tòa dinh thự!',
       game_over_villager: 'Chân tướng đã được phơi bày! Phe Dân Làng đã vạch trần toàn bộ hung thủ và chiến thắng!',
-      game_over_lovers: 'Vượt qua mọi âm mưu tàn khốc, Cặp Đôi Tình Nhân trở thành những người chiến thắng duy nhất!',
-      game_over_serial_killer: 'Một kịch bản không ai ngờ tới! Sát Thủ Độc Hành đã hạ gục từng người một để độc chiếm dinh thự!',
+      game_over_serial_killer: 'Một kịch bản không ai ngờ tới! Sát Thủ đã hạ gục từng người một để độc chiếm dinh thự!',
       game_over_jester: 'Cú lừa thế kỷ ngay tại tòa dinh thự! Thằng Ngố đã khiến mọi người tự tay kết án mình và thắng ngay lập tức!'
     }
   };
@@ -353,8 +349,9 @@ window.GameData = window.GameData || {};
   const DEFAULT_TEAM_LABELS = {
     werewolf: 'Phe Ma Sói',
     villager: 'Phe Dân Làng',
+    draw: 'Ván hòa',
     lovers: 'Cặp Đôi Tình Nhân',
-    serial_killer: 'Sát Nhân Độc Hành',
+    serial_killer: 'Sát Nhân',
     jester: 'Thằng Ngố'
   };
 
@@ -605,7 +602,7 @@ window.GameData = window.GameData || {};
 
   /**
    * Hàm lấy câu dẫn chuyện thông minh:
-   * - Khi storySettings rỗng hoặc ở mặc định -> Trả về đúng câu chuẩn BASE_NARRATIONS[eventKey] (v3.3)
+   * - Khi storySettings rỗng hoặc ở mặc định -> Trả về đúng câu chuẩn BASE_NARRATIONS[eventKey]
    * - Khi bật C1, C2, C3 -> Biến thiên theo chủ đề, tình huống thật và trí nhớ Đêm Liên Hoàn
    */
   function getNarration(eventKey, context = {}, storySettings = {}) {
